@@ -553,16 +553,10 @@ export function App() {
   const handleMoveToTrash = useCallback(
     async (ids: number[]) => {
       if (ids.length === 0) return;
+      const tid = notify(`Moving ${ids.length} item(s) to Trash...`, "loading");
       try {
         const res = await api.moveToTrash(ids);
         if (res.batch_id) setLastUndoBatchId(res.batch_id);
-        notify(
-          `Moved ${res.moved} item(s) to Trash (${
-            res.staged_physical > 0 ? "staged safely" : "soft-hidden"
-          }) · Press Ctrl+Z to undo`,
-          "info",
-          4200
-        );
         // Remove trashed items from open Lightbox cleanly
         setLbItems((prev) => {
           if (!prev) return null;
@@ -572,13 +566,20 @@ export function App() {
           setLbIndex((cur) => Math.min(cur, remaining.length - 1));
           return remaining;
         });
-        await refreshMetadata();
-        await loadTimeline(1, false);
+        await Promise.all([refreshMetadata(), loadTimeline(1, false)]);
+        resolveToast(
+          tid,
+          `Moved ${res.moved} item(s) to Trash (${
+            res.staged_physical > 0 ? "staged safely" : "soft-hidden"
+          }) · Press Ctrl+Z to undo`,
+          "info",
+          4200
+        );
       } catch {
-        notify("Failed to move item(s) to Trash", "error");
+        resolveToast(tid, "Failed to move item(s) to Trash", "error");
       }
     },
-    [notify, refreshMetadata, loadTimeline]
+    [notify, resolveToast, refreshMetadata, loadTimeline]
   );
 
   const handleUndoBatch = useCallback(
@@ -813,11 +814,11 @@ export function App() {
                   trash={trashData}
                   lightboxOpen={Boolean(lbItems)}
                   onOpenPhoto={openLightbox}
-                  onRefresh={() => {
-                    refreshMetadata();
-                    loadTimeline(1, false);
+                  onRefresh={async () => {
+                    await Promise.all([refreshMetadata(), loadTimeline(1, false)]);
                   }}
                   onNotify={notify}
+                  onResolveToast={resolveToast}
                 />
               </div>
             )}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { api } from "../api";
 import { useGallerySelection } from "../hooks/useGallerySelection";
 import type { PhotoItem, ToastTone, TrashResponse } from "../types";
@@ -11,8 +11,14 @@ interface TrashViewProps {
   trash: TrashResponse;
   lightboxOpen: boolean;
   onOpenPhoto: (items: PhotoItem[], index: number) => void;
-  onRefresh: () => void;
+  onRefresh: () => Promise<void>;
   onNotify: (msg: string, tone?: ToastTone, durationMs?: number) => number;
+  onResolveToast: (
+    id: number,
+    msg: string,
+    tone: Exclude<ToastTone, "loading">,
+    durationMs?: number
+  ) => void;
 }
 
 function formatBytes(bytes: number): string {
@@ -28,36 +34,50 @@ export function TrashView({
   onOpenPhoto,
   onRefresh,
   onNotify,
+  onResolveToast,
 }: TrashViewProps) {
   const [confirmOpen, setConfirmOpen] = useState<"all" | "selected" | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<"restore" | "empty" | null>(null);
+  const [busyMessage, setBusyMessage] = useState("");
+  const busy = busyAction !== null;
 
   const items = trash.items;
   const selection = useGallerySelection({
     items,
-    disabled: lightboxOpen,
+    disabled: lightboxOpen || busy,
     onOpenItem: (idx) => onOpenPhoto(items, idx),
   });
 
   async function handleRestore(ids: number[]) {
     if (ids.length === 0 || busy) return;
-    setBusy(true);
+    const msg = `Restoring ${ids.length} item(s) back to library...`;
+    setBusyAction("restore");
+    setBusyMessage(msg);
+    const tid = onNotify(msg, "loading");
     try {
       const res = await api.restoreFromTrash(ids);
-      onNotify(`Restored ${res.restored} item(s)`, "success");
       selection.clearSelection();
-      onRefresh();
+      await onRefresh();
+      onResolveToast(tid, `Restored ${res.restored} item(s)`, "success");
     } catch {
-      onNotify("Failed to restore item(s)", "error");
+      onResolveToast(tid, "Failed to restore item(s)", "error");
     } finally {
-      setBusy(false);
+      setBusyAction(null);
+      setBusyMessage("");
     }
   }
 
   async function handleEmpty(permanentBypass: boolean) {
     if (busy) return;
-    setBusy(true);
     const ids = confirmOpen === "selected" ? selection.selectedIds : undefined;
+    const targetCount = ids ? ids.length : trash.total;
+    const msg = permanentBypass
+      ? `Permanently deleting ${targetCount} item(s)...`
+      : `Emptying ${targetCount} item(s) to ${trash.os_trash_name}...`;
+
+    setBusyAction("empty");
+    setBusyMessage(msg);
+    const tid = onNotify(msg, "loading");
     try {
       const res = await api.emptyTrash(ids, permanentBypass);
       const parts: string[] = [];
@@ -70,14 +90,15 @@ export function TrashView({
       if (res.index_only_count > 0) {
         parts.push(`${res.index_only_count} removed from index only`);
       }
-      onNotify(parts.join(" · ") || "Trash emptied", "success", 4500);
       setConfirmOpen(null);
       selection.clearSelection();
-      onRefresh();
+      await onRefresh();
+      onResolveToast(tid, parts.join(" · ") || "Trash emptied", "success", 4500);
     } catch {
-      onNotify("Failed to empty trash", "error");
+      onResolveToast(tid, "Failed to empty trash", "error");
     } finally {
-      setBusy(false);
+      setBusyAction(null);
+      setBusyMessage("");
     }
   }
 
@@ -127,28 +148,45 @@ export function TrashView({
                 type="button"
                 disabled={busy}
                 onClick={() => handleRestore(selection.selectedIds)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer disabled:opacity-65 disabled:cursor-wait"
                 style={{
                   backgroundColor: "var(--md-primary)",
                   color: "var(--md-on-primary)",
                 }}
               >
-                <Icon name="restore_from_trash" size={16} />
-                <span>Restore ({selection.selectedCount})</span>
+                <Icon
+                  name={busyAction === "restore" ? "progress_activity" : "restore_from_trash"}
+                  size={16}
+                  className={busyAction === "restore" ? "animate-spin" : ""}
+                />
+                <span>
+                  {busyAction === "restore"
+                    ? "Restoring..."
+                    : `Restore (${selection.selectedCount})`}
+                </span>
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => setConfirmOpen("selected")}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer bg-red-500/20 text-red-400 hover:bg-red-500/30"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer bg-red-500/20 text-red-400 hover:bg-red-500/30 disabled:opacity-65 disabled:cursor-wait"
               >
-                <Icon name="delete_forever" size={16} />
-                <span>Empty Selected ({selection.selectedCount})</span>
+                <Icon
+                  name={busyAction === "empty" ? "progress_activity" : "delete_forever"}
+                  size={16}
+                  className={busyAction === "empty" ? "animate-spin" : ""}
+                />
+                <span>
+                  {busyAction === "empty"
+                    ? "Emptying..."
+                    : `Empty Selected (${selection.selectedCount})`}
+                </span>
               </button>
               <button
                 type="button"
+                disabled={busy}
                 onClick={selection.clearSelection}
-                className="px-3 py-2 rounded-full text-xs font-medium cursor-pointer"
+                className="px-3 py-2 rounded-full text-xs font-medium cursor-pointer disabled:opacity-50"
                 style={{ backgroundColor: "var(--md-surface-high)" }}
               >
                 Clear
@@ -161,29 +199,64 @@ export function TrashView({
                   type="button"
                   disabled={busy}
                   onClick={() => handleRestore(items.map((i) => i.photo_id))}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer disabled:opacity-65 disabled:cursor-wait"
                   style={{
                     backgroundColor: "var(--md-secondary-container)",
                     color: "var(--md-on-secondary-container)",
                   }}
                 >
-                  <Icon name="restore_from_trash" size={16} />
-                  <span>Restore All</span>
+                  <Icon
+                    name={busyAction === "restore" ? "progress_activity" : "restore_from_trash"}
+                    size={16}
+                    className={busyAction === "restore" ? "animate-spin" : ""}
+                  />
+                  <span>{busyAction === "restore" ? "Restoring..." : "Restore All"}</span>
                 </button>
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => setConfirmOpen("all")}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold cursor-pointer bg-red-500/20 text-red-400 hover:bg-red-500/30"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold cursor-pointer bg-red-500/20 text-red-400 hover:bg-red-500/30 disabled:opacity-65 disabled:cursor-wait"
                 >
-                  <Icon name="delete_forever" size={16} />
-                  <span>Empty Trash</span>
+                  <Icon
+                    name={busyAction === "empty" ? "progress_activity" : "delete_forever"}
+                    size={16}
+                    className={busyAction === "empty" ? "animate-spin" : ""}
+                  />
+                  <span>{busyAction === "empty" ? "Emptying..." : "Empty Trash"}</span>
                 </button>
               </>
             )
           )}
         </div>
       </div>
+
+      {/* Animated Progress Banner during Restore / Empty */}
+      <AnimatePresence>
+        {busyAction !== null && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
+            className="rounded-2xl px-4 py-3 space-y-2"
+            style={{
+              backgroundColor: "var(--md-surface-high)",
+              border: "1px solid var(--md-outline-variant)",
+            }}
+          >
+            <div className="flex items-center gap-2.5 text-xs font-medium">
+              <Icon
+                name="progress_activity"
+                size={17}
+                className="animate-spin shrink-0"
+              />
+              <span>{busyMessage}</span>
+            </div>
+            <div className="h-1.5 w-full rounded-full overflow-hidden ft-skeleton" />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {items.length === 0 ? (
         <div
@@ -199,9 +272,9 @@ export function TrashView({
         </div>
       ) : (
         <div
-          className={`flex flex-wrap gap-2 sm:gap-2.5 ${
-            selection.isPainting ? "cursor-crosshair select-none" : ""
-          }`}
+          className={`flex flex-wrap gap-2 sm:gap-2.5 transition-opacity duration-200 ${
+            busy ? "opacity-50 pointer-events-none" : ""
+          } ${selection.isPainting ? "cursor-crosshair select-none" : ""}`}
         >
           {items.map((p, idx) => (
             <PhotoTile

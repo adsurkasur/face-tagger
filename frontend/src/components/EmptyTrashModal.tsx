@@ -37,7 +37,7 @@ export function EmptyTrashModal({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      onClick={onClose}
+      onClick={() => !busy && onClose()}
       className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
     >
       <motion.div
@@ -71,8 +71,9 @@ export function EmptyTrashModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+            disabled={busy}
+            onClick={() => !busy && onClose()}
+            className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Icon name="close" size={18} />
           </button>
@@ -134,9 +135,10 @@ export function EmptyTrashModal({
           >
             <input
               type="checkbox"
+              disabled={busy}
               checked={permanentBypass}
               onChange={(e) => setPermanentBypass(e.target.checked)}
-              className="mt-0.5 accent-red-500 cursor-pointer"
+              className="mt-0.5 accent-red-500 cursor-pointer disabled:cursor-not-allowed"
             />
             <span>
               <strong className={permanentBypass ? "text-red-400" : undefined}>
@@ -149,12 +151,35 @@ export function EmptyTrashModal({
           </label>
         )}
 
+        {busy && (
+          <div
+            className="p-3 rounded-2xl space-y-2"
+            style={{ backgroundColor: "var(--md-surface-container)" }}
+          >
+            <div className="flex items-center gap-2 text-xs font-medium">
+              <Icon
+                name="progress_activity"
+                size={15}
+                className="animate-spin shrink-0"
+              />
+              <span>
+                {permanentBypass
+                  ? "Permanently deleting staged files..."
+                  : stagedCount > 0
+                  ? `Sending files to ${osTrashName}...`
+                  : "Removing items from app index..."}
+              </span>
+            </div>
+            <div className="h-1.5 w-full rounded-full overflow-hidden ft-skeleton" />
+          </div>
+        )}
+
         <div className="flex items-center justify-end gap-2 pt-1">
           <button
             type="button"
             disabled={busy}
-            onClick={onClose}
-            className="px-4 py-2 rounded-full text-xs font-semibold cursor-pointer"
+            onClick={() => !busy && onClose()}
+            className="px-4 py-2 rounded-full text-xs font-semibold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             style={{
               backgroundColor: "var(--md-surface-container)",
               color: "var(--md-on-surface)",
@@ -166,7 +191,7 @@ export function EmptyTrashModal({
             type="button"
             disabled={busy}
             onClick={() => onConfirm(permanentBypass)}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold cursor-pointer disabled:opacity-75 disabled:cursor-wait ${
               permanentBypass
                 ? "bg-red-600 hover:bg-red-500 text-white"
                 : ""
@@ -182,7 +207,13 @@ export function EmptyTrashModal({
           >
             {busy && <Icon name="progress_activity" size={15} className="animate-spin" />}
             <span>
-              {permanentBypass
+              {busy
+                ? permanentBypass
+                  ? "Deleting..."
+                  : stagedCount > 0
+                  ? "Sending..."
+                  : "Removing..."
+                : permanentBypass
                 ? "Permanently Delete"
                 : stagedCount > 0
                 ? `Send to ${osTrashName}`
