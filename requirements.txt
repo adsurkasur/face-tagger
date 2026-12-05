@@ -1,0 +1,12 @@
+# Cross-platform core dependencies (Windows, macOS, Linux)
+# For NVIDIA CUDA acceleration on Windows/Linux, also install requirements-cuda.txt
+insightface>=0.7.3
+onnxruntime>=1.19.0
+opencv-python-headless>=4.10.0
+pillow>=10.4.0
+pillow-heif>=0.18.0
+numpy>=1.26.0,<2.0.0
+scikit-learn>=1.5.0
+fastapi>=0.115.0
+uvicorn>=0.32.0
+tqdm>=4.66.0

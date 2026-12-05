@@ -1,0 +1,125 @@
+# Face Tagger Gallery
+
+[![Version](https://img.shields.io/badge/version-1.0.0-brightgreen.svg)](VERSION)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.10%E2%80%933.12-3776AB.svg)](pyproject.toml)
+[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#cross-platform-installation)
+
+**Face Tagger Gallery** is a local-first, privacy-respecting photo, video, and Motion Photo gallery powered by **InsightFace** embeddings, **prototype-guided semi-supervised + DBSCAN clustering**, and a responsive **Material You** web interface.
+
+Source media folders are accessed **strictly read-only**: your original photos and videos are never copied, moved, renamed, or uploaded anywhere.
+
+---
+
+## Key Features
+
+- **100% Local & Privacy-First**
+  - All face detection, 512-D embeddings, clustering, thumbnail generation, and web serving run locally on your hardware. Zero cloud APIs or external telemetry.
+  - Strict read-only access on source media directories. Metadata is stored in a single SQLite WAL database (`data/faces.db`) plus compact face/video thumbnails (`data/thumbs/`).
+- **Prototype-Guided + Unsupervised Face Clustering**
+  - Discovers people automatically via L2-normalized DBSCAN/HDBSCAN clustering (`InsightFace buffalo_l`).
+  - Every manual label, cluster merge, or face reassignment updates persistent **training anchors** (`labeled_anchors`). When new photos are scanned and re-clustered, named people retain their labels and newly detected matching faces are automatically matched via multi-view centroid + top-exemplar cosine similarity.
+  - **Same-Name Auto-Merge:** Assigning an existing person's name to another cluster automatically merges them together, or merge duplicates anytime via **Merge Same Names**.
+- **Rich Media & Motion Support**
+  - Supports `.jpg`, `.jpeg`, `.png`, `.webp`, `.bmp`, and Apple/Samsung **`.heic` / `.heif`** with EXIF orientation correction.
+  - Supports **Samsung Motion Photos / Google MicroVideo / Apple Live Photos** (inline smooth cross-fade playback) and **videos** (`.mp4`, `.mov`, `.mkv`, `.webm`, `.avi`) with rotation-aware posters (`90°`/`180°`/`270°` metadata) and HTTP `206` byte-range streaming.
+- **Material You Expressive UI**
+  - Responsive desktop navigation rail & mobile bottom navigation bar.
+  - 4 tonal color palettes (*Sage Botanical*, *Warm Clay*, *Ocean Slate*, *Amethyst Dusk*) with Dark & Light modes and smooth synchronized theme transitions.
+  - Progressive blur-up Lightbox with smooth wheel/pinch zoom & pan on both photos and videos, interactive face bounding-box inline labeling, native right-click **Copy image** / **Save image as...**, and cross-platform native file manager reveal (*Show in Explorer* / *Reveal in Finder* / *Show in File Manager*).
+
+---
+
+## Cross-Platform Installation
+
+Face Tagger Gallery runs on **Windows**, **macOS**, and **Linux** (Python 3.10–3.12 + Node.js 18+ for building the frontend bundle).
+
+### Windows (PowerShell)
+
+```powershell
+git clone https://github.com/adsurkasur/face-tagger.git
+cd face-tagger
+.\setup.ps1
+```
+
+### Linux & macOS (Bash / Zsh)
+
+```bash
+git clone https://github.com/adsurkasur/face-tagger.git
+cd face-tagger
+chmod +x setup.sh
+./setup.sh
+```
+
+> Both setup scripts automatically create `.venv`, install core dependencies (`requirements.txt`), add CUDA 13 + `onnxruntime-gpu` (`requirements-cuda.txt`) when an NVIDIA GPU is detected, and build `frontend/dist/`. On macOS Apple Silicon, ONNX Runtime uses CoreML / CPU automatically.
+
+---
+
+## Quick Start
+
+1. **Scan your media directory (resumable & safe to interrupt with `Ctrl+C`):**
+
+   ```bash
+   # Windows
+   .\.venv\Scripts\python.exe -m src.scan_faces "C:\Path\To\Pictures"
+
+   # macOS / Linux
+   .venv/bin/python -m src.scan_faces "/path/to/Pictures"
+   ```
+
+   *(Tip: pass `--limit 200` for a quick test run first, or `--no-videos` to index images only.)*
+
+2. **Cluster detected faces:**
+
+   ```bash
+   # Windows
+   .\.venv\Scripts\python.exe -m src.cluster_faces
+
+   # macOS / Linux
+   .venv/bin/python -m src.cluster_faces
+   ```
+
+3. **Start the Web UI:**
+
+   ```bash
+   # Windows
+   .\.venv\Scripts\python.exe -m src.app
+
+   # macOS / Linux
+   .venv/bin/python -m src.app
+   ```
+
+   Open `http://127.0.0.1:8765` in your browser.
+
+---
+
+## Keyboard & Mouse Shortcuts (Lightbox)
+
+| Control | Action |
+|---|---|
+| `Esc` / Backdrop Click / Mouse Back | Close Lightbox cleanly (preserves gallery scroll) |
+| `Left Arrow` / `Right Arrow` / Swipe | Previous / Next media item |
+| Mouse Wheel / `Double-Click` / Drag | Smooth zoom (`1x`–`4x`) & pan on photos and videos |
+| `M` | Toggle Motion Photo cross-fade playback |
+| `F` | Toggle face bounding boxes |
+| `I` | Toggle slide-out Details drawer |
+
+---
+
+## Documentation
+
+- [User & Operations Guide](docs/GUIDE.md) — installation details, GPU acceleration, CLI flags, prototype clustering & workflow tips, and troubleshooting.
+- [System Architecture](docs/ARCHITECTURE.md) — system data flow, SQLite WAL schema, clustering algorithm, Motion Photo slicing, and frontend design tokens.
+- [Semantic Versioning Policy](docs/SEMVER.md) — SemVer `vX.Y.Z` guidelines, Conventional Commits mapping, and release checklist.
+- [Changelog](CHANGELOG.md) — chronological release history.
+- [Contributing Guide](CONTRIBUTING.md) — development setup and PR conventions.
+
+---
+
+## Generative AI Transparency
+
+Face Tagger Gallery was designed and built in collaboration with **Google Gemini (Antigravity)** for architecture, API development, and UI implementation. All computer vision inference, face embeddings, clustering, and media indexing execute **100% locally on your own hardware** with strict read-only handling of source media.
+
+## License
+
+Released under the [MIT License](LICENSE) © 2026 [AdsurKasur](https://github.com/adsurkasur).

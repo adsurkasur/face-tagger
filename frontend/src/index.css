@@ -1,0 +1,293 @@
+@import "tailwindcss";
+
+/* Material You (Material 3 Expressive) Tonal Surface Tokens */
+:root {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --ease-m3: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* 1. Sage Botanical (Default) */
+html[data-theme="sage"][data-mode="dark"] {
+  --md-surface: #111411;
+  --md-surface-low: #171b17;
+  --md-surface-container: #1d221d;
+  --md-surface-high: #262c25;
+  --md-surface-highest: #30372f;
+  --md-primary: #a8d5a2;
+  --md-on-primary: #123815;
+  --md-primary-container: #2a4f2b;
+  --md-on-primary-container: #c4f1be;
+  --md-secondary-container: #384b37;
+  --md-on-secondary-container: #d4e8d0;
+  --md-tertiary: #a2ced8;
+  --md-tertiary-container: #204d56;
+  --md-on-tertiary-container: #beeaf4;
+  --md-on-surface: #e2e3de;
+  --md-on-surface-variant: #c1c9be;
+  --md-outline-variant: #414940;
+  --md-error: #ffb4ab;
+  --md-error-container: #93000a;
+}
+
+html[data-theme="sage"][data-mode="light"] {
+  --md-surface: #f7fbf3;
+  --md-surface-low: #f1f5ed;
+  --md-surface-container: #ebefe7;
+  --md-surface-high: #e5eae1;
+  --md-surface-highest: #dfe4dc;
+  --md-primary: #3b6939;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #bcf0b4;
+  --md-on-primary-container: #002204;
+  --md-secondary-container: #d5e8cf;
+  --md-on-secondary-container: #111f0f;
+  --md-tertiary: #38656e;
+  --md-tertiary-container: #bcebf5;
+  --md-on-tertiary-container: #001f25;
+  --md-on-surface: #181d17;
+  --md-on-surface-variant: #424940;
+  --md-outline-variant: #c2c9bd;
+  --md-error: #ba1a1a;
+  --md-error-container: #ffdad6;
+}
+
+/* 2. Warm Clay */
+html[data-theme="clay"][data-mode="dark"] {
+  --md-surface: #161211;
+  --md-surface-low: #1e1917;
+  --md-surface-container: #241e1c;
+  --md-surface-high: #2e2725;
+  --md-surface-highest: #39312e;
+  --md-primary: #ffb59d;
+  --md-on-primary: #571f0d;
+  --md-primary-container: #733520;
+  --md-on-primary-container: #ffdbd0;
+  --md-secondary-container: #5c4036;
+  --md-on-secondary-container: #ffdbd0;
+  --md-tertiary: #dec58c;
+  --md-tertiary-container: #564419;
+  --md-on-tertiary-container: #fbe1a6;
+  --md-on-surface: #ebe0dc;
+  --md-on-surface-variant: #d7c2bc;
+  --md-outline-variant: #52443f;
+  --md-error: #ffb4ab;
+  --md-error-container: #93000a;
+}
+
+html[data-theme="clay"][data-mode="light"] {
+  --md-surface: #fff8f6;
+  --md-surface-low: #fdf1ed;
+  --md-surface-container: #f7ebe7;
+  --md-surface-high: #f1e5e1;
+  --md-surface-highest: #ebe0dc;
+  --md-primary: #8f4b35;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #ffdbd0;
+  --md-on-primary-container: #3a0b00;
+  --md-secondary-container: #f8dbd1;
+  --md-on-secondary-container: #2c160f;
+  --md-tertiary: #6d5c2e;
+  --md-tertiary-container: #f8e0a6;
+  --md-on-tertiary-container: #241a00;
+  --md-on-surface: #221a17;
+  --md-on-surface-variant: #52443f;
+  --md-outline-variant: #d8c2bc;
+  --md-error: #ba1a1a;
+  --md-error-container: #ffdad6;
+}
+
+/* 3. Ocean Slate */
+html[data-theme="ocean"][data-mode="dark"] {
+  --md-surface: #101417;
+  --md-surface-low: #171c20;
+  --md-surface-container: #1c2126;
+  --md-surface-high: #262b30;
+  --md-surface-highest: #31363b;
+  --md-primary: #9ecaff;
+  --md-on-primary: #003258;
+  --md-primary-container: #00497d;
+  --md-on-primary-container: #d1e4ff;
+  --md-secondary-container: #3b4858;
+  --md-on-secondary-container: #d7e3f7;
+  --md-tertiary: #d7bee4;
+  --md-tertiary-container: #533f5f;
+  --md-on-tertiary-container: #f3daff;
+  --md-on-surface: #e0e3e7;
+  --md-on-surface-variant: #c3c7cf;
+  --md-outline-variant: #43474e;
+  --md-error: #ffb4ab;
+  --md-error-container: #93000a;
+}
+
+html[data-theme="ocean"][data-mode="light"] {
+  --md-surface: #f8f9ff;
+  --md-surface-low: #f2f3fa;
+  --md-surface-container: #eceef4;
+  --md-surface-high: #e6e8ee;
+  --md-surface-highest: #e0e2e8;
+  --md-primary: #28638a;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #cbe6ff;
+  --md-on-primary-container: #001e31;
+  --md-secondary-container: #d5e4f7;
+  --md-on-secondary-container: #0e1d2a;
+  --md-tertiary: #6a5778;
+  --md-tertiary-container: #f2daff;
+  --md-on-tertiary-container: #251431;
+  --md-on-surface: #181c20;
+  --md-on-surface-variant: #42474e;
+  --md-outline-variant: #c2c7cf;
+  --md-error: #ba1a1a;
+  --md-error-container: #ffdad6;
+}
+
+/* 4. Amethyst Dusk */
+html[data-theme="amethyst"][data-mode="dark"] {
+  --md-surface: #151218;
+  --md-surface-low: #1d1920;
+  --md-surface-container: #221e26;
+  --md-surface-high: #2d2831;
+  --md-surface-highest: #38333c;
+  --md-primary: #dfb8ff;
+  --md-on-primary: #48186c;
+  --md-primary-container: #613285;
+  --md-on-primary-container: #f1dbff;
+  --md-secondary-container: #4d4256;
+  --md-on-secondary-container: #eeddf7;
+  --md-tertiary: #f3b7bf;
+  --md-tertiary-container: #653b41;
+  --md-on-tertiary-container: #ffd9de;
+  --md-on-surface: #e7e0e8;
+  --md-on-surface-variant: #cbc3cf;
+  --md-outline-variant: #4a444f;
+  --md-error: #ffb4ab;
+  --md-error-container: #93000a;
+}
+
+html[data-theme="amethyst"][data-mode="light"] {
+  --md-surface: #fef7ff;
+  --md-surface-low: #f8f1fa;
+  --md-surface-container: #f2ebf4;
+  --md-surface-high: #ece5ee;
+  --md-surface-highest: #e6dfe8;
+  --md-primary: #774999;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #f1dbff;
+  --md-on-primary-container: #2c0051;
+  --md-secondary-container: #ecddf7;
+  --md-on-secondary-container: #201729;
+  --md-tertiary: #7f5158;
+  --md-tertiary-container: #ffd9de;
+  --md-on-tertiary-container: #321017;
+  --md-on-surface: #1d1b20;
+  --md-on-surface-variant: #4a454e;
+  --md-outline-variant: #cbc4cf;
+  --md-error: #ba1a1a;
+  --md-error-container: #ffdad6;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  background-color: var(--md-surface);
+  color: var(--md-on-surface);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+
+h1, h2, h3, h4 {
+  font-style: normal;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.ms-icon {
+  font-family: "Material Symbols Rounded";
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+  transition: font-variation-settings 0.18s var(--ease-m3);
+}
+
+.ms-icon.filled {
+  font-variation-settings: "FILL" 1, "wght" 500, "GRAD" 0, "opsz" 24;
+}
+
+/* Synchronized global Material You theme transition (strictly colors/borders/shadows so transforms stay fast) */
+html.theme-transitioning,
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition-property: background-color, color, border-color, outline-color, fill, stroke, box-shadow !important;
+  transition-duration: 320ms !important;
+  transition-timing-function: var(--ease-m3) !important;
+}
+
+/* Smooth tonal skeleton shimmer for loading photo tiles */
+@keyframes ft-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.ft-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--md-surface-container) 0%,
+    var(--md-surface-high) 50%,
+    var(--md-surface-container) 100%
+  );
+  background-size: 200% 100%;
+  animation: ft-shimmer 1.5s ease-in-out infinite;
+}
+
+/* Responsive Material You gallery tile sizing */
+.ft-tile {
+  flex-grow: var(--tile-ratio, 1.33);
+  flex-basis: calc(var(--tile-ratio, 1.33) * 124px);
+  height: 148px;
+  max-width: 100%;
+}
+
+@media (min-width: 640px) {
+  .ft-tile {
+    flex-basis: calc(var(--tile-ratio, 1.33) * 160px);
+    height: 180px;
+    max-width: 340px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .ft-tile {
+    flex-basis: calc(var(--tile-ratio, 1.33) * 180px);
+    height: 200px;
+    max-width: 360px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

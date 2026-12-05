@@ -1,0 +1,6 @@
+# Optional NVIDIA CUDA 13 runtime + ONNX Runtime GPU acceleration (Windows & Linux x86_64)
+onnxruntime-gpu>=1.19.0
+nvidia-cublas
+nvidia-cuda-runtime
+nvidia-cufft
+nvidia-cudnn-cu13
