@@ -58,6 +58,13 @@ export function TimelineView({
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const gridContainerRef = useRef<HTMLDivElement | null>(null);
   const zoomCooldownRef = useRef<number>(0);
+  const prevZoomIdxRef = useRef<number>(ZOOM_ORDER.indexOf(zoom));
+  const curZoomIdx = ZOOM_ORDER.indexOf(zoom);
+  const zoomDirection = curZoomIdx - prevZoomIdxRef.current;
+
+  useEffect(() => {
+    prevZoomIdxRef.current = curZoomIdx;
+  }, [curZoomIdx]);
 
   const selection = useGallerySelection({
     items,
@@ -156,7 +163,7 @@ export function TimelineView({
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div className="flex items-center gap-3 flex-wrap">
-          <h1 className="text-xl font-semibold tracking-tight">Photos</h1>
+          <h1 className="text-xl font-semibold tracking-tight">Gallery</h1>
           <span className="text-sm" style={{ color: "var(--md-on-surface-variant)" }}>
             {total.toLocaleString()} items
           </span>
@@ -184,12 +191,23 @@ export function TimelineView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 max-w-full">
-          {/* Google Photos-style Day / Month / Year Zoom Switcher */}
+          {/* Google Photos-style Smooth Day / Month / Year Zoom Switcher */}
           <div
-            className="inline-flex items-center p-1 rounded-full"
+            className="inline-flex items-center p-1 rounded-full gap-0.5"
             style={{ backgroundColor: "var(--md-surface-container)" }}
-            title="Timeline Zoom (or Ctrl + Scroll over grid)"
+            title="Gallery Zoom (Ctrl + Scroll over grid)"
           >
+            <button
+              type="button"
+              disabled={curZoomIdx === 0}
+              onClick={() => curZoomIdx > 0 && onChangeZoom(ZOOM_ORDER[curZoomIdx - 1])}
+              className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:cursor-default"
+              style={{ color: "var(--md-on-surface-variant)" }}
+              title="Zoom out"
+              aria-label="Zoom out gallery"
+            >
+              <Icon name="remove" size={15} />
+            </button>
             {zoomOptions.map((z) => {
               const active = zoom === z.val;
               return (
@@ -220,6 +238,19 @@ export function TimelineView({
                 </button>
               );
             })}
+            <button
+              type="button"
+              disabled={curZoomIdx === ZOOM_ORDER.length - 1}
+              onClick={() =>
+                curZoomIdx < ZOOM_ORDER.length - 1 && onChangeZoom(ZOOM_ORDER[curZoomIdx + 1])
+              }
+              className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:cursor-default"
+              style={{ color: "var(--md-on-surface-variant)" }}
+              title="Zoom in"
+              aria-label="Zoom in gallery"
+            >
+              <Icon name="add" size={15} />
+            </button>
           </div>
 
           {/* M3 Sliding Segmented Media Filter */}
@@ -262,10 +293,10 @@ export function TimelineView({
         </div>
       </div>
 
-      {/* Smooth Cross-Fading Timeline Container */}
+      {/* Smooth Cross-Fading Gallery Container (zoom stays mounted so tiles smoothly animate width) */}
       <AnimatePresence mode="wait">
         <motion.div
-          key={`${filterKey}-${zoom}`}
+          key={filterKey}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: isFilterPending ? 0.35 : 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
@@ -287,9 +318,16 @@ export function TimelineView({
             </motion.div>
           )}
 
-          {/* Timeline Sections Grouped by Zoom Granularity */}
-          <div
-            className={`flex flex-col ${zoom === "year" ? "gap-5" : "gap-8"} ${zoomClass} ${
+          {/* Gallery Sections Grouped by Zoom Granularity */}
+          <motion.div
+            key={`zoom-pulse-${zoom}`}
+            initial={{
+              scale: zoomDirection > 0 ? 0.98 : zoomDirection < 0 ? 1.02 : 1,
+              opacity: zoomDirection === 0 ? 1 : 0.92,
+            }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
+            className={`origin-top flex flex-col ${zoom === "year" ? "gap-5" : "gap-8"} ${zoomClass} ${
               selection.isPainting ? "cursor-crosshair select-none" : ""
             }`}
           >
@@ -323,7 +361,7 @@ export function TimelineView({
                 </div>
               </section>
             ))}
-          </div>
+          </motion.div>
         </motion.div>
       </AnimatePresence>
 

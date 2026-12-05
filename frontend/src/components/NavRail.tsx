@@ -9,7 +9,7 @@ interface NavRailProps {
 }
 
 const PRIMARY_ITEMS: { id: NavTab; label: string; icon: string }[] = [
-  { id: "photos", label: "Photos", icon: "photo_library" },
+  { id: "photos", label: "Gallery", icon: "photo_library" },
   { id: "people", label: "People", icon: "face" },
   { id: "albums", label: "Albums", icon: "photo_album" },
   { id: "folders", label: "Folders", icon: "folder" },

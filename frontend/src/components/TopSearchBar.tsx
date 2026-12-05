@@ -185,7 +185,7 @@ export function TopSearchBar({
             className="flex flex-wrap items-center gap-2 mt-2.5 overflow-hidden"
           >
             <span className="text-xs" style={{ color: "var(--md-on-surface-variant)" }}>
-              Showing photos with:
+              Showing items with:
             </span>
             {selectedLabels.map((lbl) => (
               <motion.button

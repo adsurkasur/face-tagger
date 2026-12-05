@@ -737,7 +737,12 @@ def undo_batch(conn, batch_id: str) -> dict:
             errors.append(f"op#{op_id}: {exc}")
 
     conn.commit()
-    return {"batch_id": batch_id, "reverted": reverted_count, "errors": errors}
+    return {
+        "batch_id": batch_id,
+        "reverted": reverted_count,
+        "reverted_count": reverted_count,
+        "errors": errors,
+    }
 
 
 def sync_smart_albums(conn, album_id: int | None = None) -> int:
@@ -783,6 +788,33 @@ def sync_smart_albums(conn, album_id: int | None = None) -> int:
                   )
                 """,
                 (*[l.lower() for l in labels], len({l.lower() for l in labels})),
+            ).fetchall()
+        elif match_mode == "only":
+            # Exclusive match: solo / only the selected person(s) with no other non-ignored faces
+            lower_labels = tuple(l.lower() for l in labels)
+            matched_rows = conn.execute(
+                f"""
+                SELECT DISTINCT p.id
+                FROM photos p
+                JOIN faces fl ON fl.photo_id = p.id
+                JOIN clusters cl ON cl.cluster_id = fl.cluster_id
+                WHERE p.status = 'ok' AND p.deleted_at IS NULL
+                  AND COALESCE(cl.ignored, 0) = 0
+                  AND LOWER(TRIM(cl.label)) IN ({placeholders})
+                  AND NOT EXISTS (
+                    SELECT 1
+                    FROM faces f_other
+                    LEFT JOIN clusters cl_other ON cl_other.cluster_id = f_other.cluster_id
+                    WHERE f_other.photo_id = p.id
+                      AND COALESCE(cl_other.ignored, 0) = 0
+                      AND (
+                        cl_other.label IS NULL
+                        OR TRIM(cl_other.label) = ''
+                        OR LOWER(TRIM(cl_other.label)) NOT IN ({placeholders})
+                      )
+                  )
+                """,
+                (*lower_labels, *lower_labels),
             ).fetchall()
         else:
             # Inclusive match (any photo containing at least one selected person, including group photos)

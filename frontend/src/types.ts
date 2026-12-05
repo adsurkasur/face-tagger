@@ -155,9 +155,11 @@ export interface BrowseResult {
   entries: BrowseEntry[];
 }
 
+export type SmartMatchMode = "any" | "only" | "all";
+
 export interface SmartAlbumRule {
   include_labels: string[];
-  match: "any" | "all";
+  match: SmartMatchMode;
 }
 
 export interface AlbumSummary {

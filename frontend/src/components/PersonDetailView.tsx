@@ -51,6 +51,8 @@ export function PersonDetailView({
   const [saving, setSaving] = useState(false);
   const [savedPulse, setSavedPulse] = useState(false);
   const [creatingSmartAlbum, setCreatingSmartAlbum] = useState(false);
+  const [togglingIgnore, setTogglingIgnore] = useState(false);
+  const [busyFaceId, setBusyFaceId] = useState<number | null>(null);
 
   const photos = detail?.photos ?? [];
   const selection = useGallerySelection({
@@ -116,35 +118,57 @@ export function PersonDetailView({
   }
 
   async function handleToggleIgnore() {
+    if (togglingIgnore) return;
+    setTogglingIgnore(true);
+    const tid = onNotify(
+      detail?.ignored ? "Restoring person cluster..." : "Hiding person cluster...",
+      "loading"
+    );
     try {
       const res = await api.toggleClusterIgnore(clusterId);
-      onNotify(res.ignored ? "Cluster hidden from People" : "Cluster restored", "info");
       await refresh();
       onDataChanged();
+      onResolveToast(
+        tid,
+        res.ignored ? "Cluster hidden from People" : "Cluster restored",
+        "info"
+      );
     } catch {
-      onNotify("Failed to update visibility", "error");
+      onResolveToast(tid, "Failed to update visibility", "error");
+    } finally {
+      setTogglingIgnore(false);
     }
   }
 
   async function handleSetCover(faceId: number) {
+    if (busyFaceId !== null) return;
+    setBusyFaceId(faceId);
+    const tid = onNotify("Updating avatar cover...", "loading");
     try {
       await api.setClusterCover(clusterId, faceId);
-      onNotify("Updated cover portrait", "success");
       await refresh();
       onDataChanged();
+      onResolveToast(tid, "Updated cover portrait", "success");
     } catch {
-      onNotify("Failed to update cover", "error");
+      onResolveToast(tid, "Failed to update cover", "error");
+    } finally {
+      setBusyFaceId(null);
     }
   }
 
   async function handleRemoveFace(faceId: number) {
+    if (busyFaceId !== null) return;
+    setBusyFaceId(faceId);
+    const tid = onNotify("Removing face & updating training anchors...", "loading");
     try {
       await api.reassignFace(faceId, -1);
-      onNotify("Removed face & updated training anchors", "info");
       await refresh();
       onDataChanged();
+      onResolveToast(tid, "Removed face & updated training anchors", "info");
     } catch {
-      onNotify("Failed to remove face", "error");
+      onResolveToast(tid, "Failed to remove face", "error");
+    } finally {
+      setBusyFaceId(null);
     }
   }
 
@@ -156,6 +180,7 @@ export function PersonDetailView({
     }
     if (creatingSmartAlbum) return;
     setCreatingSmartAlbum(true);
+    const tid = onNotify(`Creating Smart Album "${label}"...`, "loading");
     try {
       const res = await api.createAlbum({
         name: label,
@@ -163,11 +188,15 @@ export function PersonDetailView({
         include_labels: [label],
         match: "any",
       });
-      onNotify(`Smart Album "${res.name}" ready (${res.item_count} items)`, "success");
       onDataChanged();
+      onResolveToast(
+        tid,
+        `Smart Album "${res.name}" ready (${res.item_count} items)`,
+        "success"
+      );
       onOpenAlbum?.(res.id);
     } catch {
-      onNotify("Failed to create Smart Album", "error");
+      onResolveToast(tid, "Failed to create Smart Album", "error");
     } finally {
       setCreatingSmartAlbum(false);
     }
@@ -262,21 +291,26 @@ export function PersonDetailView({
               type="button"
               disabled={creatingSmartAlbum}
               onClick={handleCreateSmartAlbum}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold cursor-pointer disabled:opacity-65 disabled:cursor-wait"
               style={{
                 backgroundColor: "var(--md-secondary-container)",
                 color: "var(--md-on-secondary-container)",
               }}
               title="Create an auto-updating Smart Album for this person"
             >
-              <Icon name="auto_awesome" size={16} />
+              <Icon
+                name={creatingSmartAlbum ? "progress_activity" : "auto_awesome"}
+                size={16}
+                className={creatingSmartAlbum ? "animate-spin" : ""}
+              />
               <span>{creatingSmartAlbum ? "Creating..." : "Smart Album"}</span>
             </button>
           )}
           <button
             type="button"
+            disabled={togglingIgnore}
             onClick={handleToggleIgnore}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium cursor-pointer disabled:opacity-65 disabled:cursor-wait"
             style={{
               backgroundColor: detail.ignored
                 ? "var(--md-error-container)"
@@ -284,8 +318,24 @@ export function PersonDetailView({
               color: detail.ignored ? "var(--md-error)" : "var(--md-on-surface-variant)",
             }}
           >
-            <Icon name={detail.ignored ? "visibility" : "visibility_off"} size={17} />
-            <span>{detail.ignored ? "Unhide Person" : "Hide Cluster"}</span>
+            <Icon
+              name={
+                togglingIgnore
+                  ? "progress_activity"
+                  : detail.ignored
+                  ? "visibility"
+                  : "visibility_off"
+              }
+              size={17}
+              className={togglingIgnore ? "animate-spin" : ""}
+            />
+            <span>
+              {togglingIgnore
+                ? "Updating..."
+                : detail.ignored
+                ? "Unhide Person"
+                : "Hide Cluster"}
+            </span>
           </button>
         </div>
       </div>
@@ -332,7 +382,7 @@ export function PersonDetailView({
           style={{ backgroundColor: "var(--md-surface-container)" }}
         >
           {[
-            { id: "photos" as const, label: `Photos (${detail.photos.length})` },
+            { id: "photos" as const, label: `Gallery (${detail.photos.length})` },
             { id: "faces" as const, label: `Clean Up Faces (${detail.faces.length})` },
           ].map((tab) => {
             const active = subTab === tab.id;
@@ -432,28 +482,38 @@ export function PersonDetailView({
                     <div className="flex items-center justify-between gap-1">
                       <button
                         type="button"
+                        disabled={busyFaceId !== null}
                         onClick={() => handleSetCover(f.face_id)}
                         title="Set as avatar cover"
-                        className="flex-1 py-1 rounded-lg text-[11px] font-medium cursor-pointer flex items-center justify-center gap-1"
+                        className="flex-1 py-1 rounded-lg text-[11px] font-medium cursor-pointer flex items-center justify-center gap-1 disabled:opacity-55"
                         style={{
                           backgroundColor: "var(--md-surface-high)",
                           color: "var(--md-primary)",
                         }}
                       >
-                        <Icon name="star" size={14} />
+                        <Icon
+                          name={busyFaceId === f.face_id ? "progress_activity" : "star"}
+                          size={14}
+                          className={busyFaceId === f.face_id ? "animate-spin" : ""}
+                        />
                         <span>Cover</span>
                       </button>
                       <button
                         type="button"
+                        disabled={busyFaceId !== null}
                         onClick={() => handleRemoveFace(f.face_id)}
                         title="Remove wrong face from cluster"
-                        className="p-1 rounded-lg cursor-pointer"
+                        className="p-1 rounded-lg cursor-pointer disabled:opacity-55"
                         style={{
                           backgroundColor: "var(--md-error-container)",
                           color: "var(--md-error)",
                         }}
                       >
-                        <Icon name="person_remove" size={14} />
+                        <Icon
+                          name={busyFaceId === f.face_id ? "progress_activity" : "person_remove"}
+                          size={14}
+                          className={busyFaceId === f.face_id ? "animate-spin" : ""}
+                        />
                       </button>
                     </div>
                   </motion.div>

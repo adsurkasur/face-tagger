@@ -154,7 +154,7 @@ export const api = {
     description?: string;
     kind: "soft" | "smart_person";
     include_labels?: string[];
-    match?: "any" | "all";
+    match?: "any" | "only" | "all";
     photo_ids?: number[];
   }) =>
     jsonFetch<{
@@ -183,7 +183,7 @@ export const api = {
       description?: string;
       cover_photo_id?: number;
       include_labels?: string[];
-      match?: "any" | "all";
+      match?: "any" | "only" | "all";
     }
   ) =>
     jsonFetch<{ id: number; status: string }>(`/api/albums/${albumId}`, {

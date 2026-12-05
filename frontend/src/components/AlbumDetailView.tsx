@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { api } from "../api";
 import { useGallerySelection } from "../hooks/useGallerySelection";
+import { BANNER_ANIMATE, BANNER_EXIT, BANNER_INITIAL } from "../lib/motion";
 import type { AlbumDetail, PhotoItem, ToastTone } from "../types";
 import { BatchActionBar } from "./BatchActionBar";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { PhotoTile } from "./PhotoTile";
 
@@ -15,8 +18,24 @@ interface AlbumDetailViewProps {
   onRequestAddToAlbum: (ids: number[]) => void;
   onRequestOrganize: (ids: number[]) => void;
   onRequestTrash: (ids: number[]) => void;
-  onAlbumDeleted: () => void;
+  onAlbumDeleted: () => Promise<void>;
+  onRefreshAlbums?: () => Promise<void>;
+  onSelectionCountChange?: (count: number) => void;
   onNotify: (msg: string, tone?: ToastTone, durationMs?: number) => number;
+  onResolveToast: (
+    id: number,
+    msg: string,
+    tone: Exclude<ToastTone, "loading">,
+    durationMs?: number
+  ) => void;
+}
+
+function formatRuleBadge(album: AlbumDetail): string {
+  if (album.kind !== "smart_person") return "Soft Album";
+  const m = album.rule?.match;
+  if (m === "only") return "Smart (Exclusive · Solo)";
+  if (m === "all") return "Smart (Together · Same Frame)";
+  return "Smart (Inclusive)";
 }
 
 export function AlbumDetailView({
@@ -29,11 +48,17 @@ export function AlbumDetailView({
   onRequestOrganize,
   onRequestTrash,
   onAlbumDeleted,
+  onRefreshAlbums,
+  onSelectionCountChange,
   onNotify,
+  onResolveToast,
 }: AlbumDetailViewProps) {
   const [album, setAlbum] = useState<AlbumDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
+  const [busyAction, setBusyAction] = useState<"sync" | "remove" | "delete" | null>(null);
+  const [busyMessage, setBusyMessage] = useState("");
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const busy = busyAction !== null;
 
   async function load() {
     setLoading(true);
@@ -55,64 +80,108 @@ export function AlbumDetailView({
   const items = album?.items ?? [];
   const selection = useGallerySelection({
     items,
-    disabled: lightboxOpen,
+    disabled: lightboxOpen || confirmDeleteOpen || busy,
     onOpenItem: (idx) => onOpenPhoto(items, idx),
     onShortcutFavorite: (ids) => {
       const selected = items.filter((p) => ids.includes(p.photo_id));
-      const allFav = selected.length > 0 && selected.every((p) => p.is_favorite);
+      const allFav = selected.length > 0 && selected.every((p) => Boolean(p.is_favorite));
       onToggleFavorite(ids, !allFav);
     },
     onShortcutAlbum: onRequestAddToAlbum,
     onShortcutTrash: onRequestTrash,
   });
 
+  useEffect(() => {
+    onSelectionCountChange?.(selection.selectedCount);
+  }, [selection.selectedCount, onSelectionCountChange]);
+
   async function handleSync() {
-    if (!album || syncing) return;
-    setSyncing(true);
+    if (!album || busy) return;
+    const msg = `Syncing Smart Album "${album.name}"...`;
+    setBusyAction("sync");
+    setBusyMessage(msg);
+    const tid = onNotify(msg, "loading");
     try {
       const res = await api.syncAlbum(album.id);
-      onNotify(
+      await load();
+      await onRefreshAlbums?.();
+      onResolveToast(
+        tid,
         `Synced "${album.name}": +${res.added} new match(es), ${res.item_count} total`,
         "success"
       );
-      await load();
     } catch {
-      onNotify("Failed to sync smart album", "error");
+      onResolveToast(tid, "Failed to sync Smart Album", "error");
     } finally {
-      setSyncing(false);
+      setBusyAction(null);
+      setBusyMessage("");
     }
   }
 
   async function handleRemoveFromAlbum(ids: number[]) {
-    if (!album || ids.length === 0) return;
+    if (!album || ids.length === 0 || busy) return;
+    const msg = `Removing ${ids.length} item(s) from "${album.name}"...`;
+    setBusyAction("remove");
+    setBusyMessage(msg);
+    const tid = onNotify(msg, "loading");
     try {
       await api.updateAlbumItems(album.id, ids, "remove");
-      onNotify(`Removed ${ids.length} item(s) from album (disk files intact)`, "success");
       selection.clearSelection();
       await load();
+      await onRefreshAlbums?.();
+      onResolveToast(
+        tid,
+        `Removed ${ids.length} item(s) from album (disk files intact)`,
+        "success"
+      );
     } catch {
-      onNotify("Failed to remove items from album", "error");
+      onResolveToast(tid, "Failed to remove items from album", "error");
+    } finally {
+      setBusyAction(null);
+      setBusyMessage("");
     }
   }
 
   async function handleDeleteAlbum() {
-    if (!album) return;
-    if (!window.confirm(`Delete album "${album.name}"? Media files on disk will NOT be deleted.`)) {
-      return;
-    }
+    if (!album || busy) return;
+    const msg = `Deleting album "${album.name}"...`;
+    setBusyAction("delete");
+    setBusyMessage(msg);
+    const tid = onNotify(msg, "loading");
     try {
       await api.deleteAlbum(album.id);
-      onNotify(`Deleted album "${album.name}" (disk files untouched)`, "success");
-      onAlbumDeleted();
+      setConfirmDeleteOpen(false);
+      await onAlbumDeleted();
+      onResolveToast(
+        tid,
+        `Deleted album "${album.name}" (disk files untouched)`,
+        "success"
+      );
     } catch {
-      onNotify("Failed to delete album", "error");
+      onResolveToast(tid, "Failed to delete album", "error");
+      setBusyAction(null);
+      setBusyMessage("");
     }
   }
 
   if (loading && !album) {
     return (
-      <div className="p-8 text-center text-sm" style={{ color: "var(--md-on-surface-variant)" }}>
-        Loading album...
+      <div className="space-y-5">
+        <div
+          className="rounded-3xl p-5 flex items-center gap-3"
+          style={{ backgroundColor: "var(--md-surface-container)" }}
+        >
+          <Icon name="progress_activity" size={20} className="animate-spin" />
+          <span className="text-sm font-medium">Loading album items...</span>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          {Array.from({ length: 12 }).map((_, i) => (
+            <div
+              key={i}
+              className="w-36 sm:w-44 h-36 sm:h-44 rounded-xl ft-skeleton"
+            />
+          ))}
+        </div>
       </div>
     );
   }
@@ -146,8 +215,9 @@ export function AlbumDetailView({
         <div className="flex items-start gap-3 min-w-0">
           <button
             type="button"
+            disabled={busy}
             onClick={onBack}
-            className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-pointer"
+            className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50"
             style={{ backgroundColor: "var(--md-surface-high)" }}
             title="Back to Albums"
           >
@@ -163,9 +233,7 @@ export function AlbumDetailView({
                   color: "var(--md-on-primary-container)",
                 }}
               >
-                {album.kind === "smart_person"
-                  ? `Smart (${album.rule?.match === "all" ? "All Together" : "Inclusive"})`
-                  : "Soft Album"}
+                {formatRuleBadge(album)}
               </span>
             </div>
             <p className="text-xs mt-1" style={{ color: "var(--md-on-surface-variant)" }}>
@@ -182,22 +250,29 @@ export function AlbumDetailView({
           {album.kind === "smart_person" && (
             <button
               type="button"
-              disabled={syncing}
+              disabled={busy}
               onClick={handleSync}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer disabled:opacity-65 disabled:cursor-wait"
               style={{
                 backgroundColor: "var(--md-secondary-container)",
                 color: "var(--md-on-secondary-container)",
               }}
             >
-              <Icon name="sync" size={16} className={syncing ? "animate-spin" : ""} />
-              <span>{syncing ? "Syncing..." : "Sync Smart Matches"}</span>
+              <Icon
+                name={busyAction === "sync" ? "progress_activity" : "sync"}
+                size={16}
+                className={busyAction === "sync" ? "animate-spin" : ""}
+              />
+              <span>{busyAction === "sync" ? "Syncing..." : "Sync Smart Matches"}</span>
             </button>
           )}
           {items.length > 0 && (
             <>
               <a
                 href={`/api/albums/${album.id}/export-zip`}
+                onClick={() =>
+                  onNotify(`Preparing ZIP archive for "${album.name}"...`, "info", 2600)
+                }
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold"
                 style={{
                   backgroundColor: "var(--md-secondary-container)",
@@ -209,8 +284,9 @@ export function AlbumDetailView({
               </a>
               <button
                 type="button"
+                disabled={busy}
                 onClick={() => onRequestOrganize(items.map((p) => p.photo_id))}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer disabled:opacity-60"
                 style={{
                   backgroundColor: "var(--md-primary)",
                   color: "var(--md-on-primary)",
@@ -223,8 +299,9 @@ export function AlbumDetailView({
           )}
           <button
             type="button"
-            onClick={handleDeleteAlbum}
-            className="inline-flex items-center gap-1 px-3 py-2 rounded-full text-xs font-semibold cursor-pointer bg-red-500/15 text-red-400 hover:bg-red-500/25"
+            disabled={busy}
+            onClick={() => setConfirmDeleteOpen(true)}
+            className="inline-flex items-center gap-1 px-3 py-2 rounded-full text-xs font-semibold cursor-pointer bg-red-500/15 text-red-400 hover:bg-red-500/25 disabled:opacity-60"
           >
             <Icon name="delete" size={16} />
             <span>Delete Album</span>
@@ -232,18 +309,40 @@ export function AlbumDetailView({
         </div>
       </div>
 
+      <AnimatePresence>
+        {busyAction !== null && (
+          <motion.div
+            initial={BANNER_INITIAL}
+            animate={BANNER_ANIMATE}
+            exit={BANNER_EXIT}
+            transition={{ duration: 0.18 }}
+            className="rounded-2xl px-4 py-3 space-y-2"
+            style={{
+              backgroundColor: "var(--md-surface-high)",
+              border: "1px solid var(--md-outline-variant)",
+            }}
+          >
+            <div className="flex items-center gap-2.5 text-xs font-medium">
+              <Icon name="progress_activity" size={17} className="animate-spin shrink-0" />
+              <span>{busyMessage}</span>
+            </div>
+            <div className="h-1.5 w-full rounded-full overflow-hidden ft-skeleton" />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {items.length === 0 ? (
         <div
           className="rounded-3xl p-10 text-center text-sm"
           style={{ backgroundColor: "var(--md-surface-container)" }}
         >
-          This album is empty. Select photos from Photos or People tabs to add items here.
+          This album is empty. Select photos or videos from Gallery or People tabs to add items here.
         </div>
       ) : (
         <div
-          className={`flex flex-wrap gap-2 sm:gap-2.5 ${
-            selection.isPainting ? "cursor-crosshair select-none" : ""
-          }`}
+          className={`flex flex-wrap gap-2 sm:gap-2.5 transition-opacity duration-200 ${
+            busy ? "opacity-50 pointer-events-none" : ""
+          } ${selection.isPainting ? "cursor-crosshair select-none" : ""}`}
         >
           {items.map((p, idx) => (
             <PhotoTile
@@ -274,6 +373,23 @@ export function AlbumDetailView({
         onRemoveFromAlbum={() => handleRemoveFromAlbum(selection.selectedIds)}
         onTrash={() => onRequestTrash(selection.selectedIds)}
       />
+
+      <AnimatePresence>
+        {confirmDeleteOpen && (
+          <ConfirmDialog
+            title={`Delete "${album.name}"?`}
+            description={`This removes the album "${album.name}" (${album.item_count} item(s)) from your Albums tab.`}
+            note="Original photos & videos on disk will NOT be deleted."
+            confirmLabel="Delete Album"
+            busyLabel="Deleting album..."
+            icon="delete_forever"
+            tone="danger"
+            busy={busyAction === "delete"}
+            onConfirm={handleDeleteAlbum}
+            onClose={() => !busy && setConfirmDeleteOpen(false)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

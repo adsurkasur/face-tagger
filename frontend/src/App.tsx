@@ -329,7 +329,7 @@ export function App() {
   const timelineSeqRef = useRef(0);
   const prevQueryRef = useRef(query);
 
-  const pageLimit = timelineZoom === "year" ? 240 : timelineZoom === "day" ? 80 : 120;
+  const pageLimit = 120;
 
   const loadTimeline = useCallback(
     async (pageNum: number, append: boolean) => {
@@ -359,8 +359,20 @@ export function App() {
         }
       }
     },
-    [mediaFilter, activeFolder, query, labelsKey, pageLimit]
+    [mediaFilter, activeFolder, query, labelsKey]
   );
+
+  // Silently preload extra items when zoomed out to Year without wiping/re-rendering current grid
+  useEffect(() => {
+    if (
+      timelineZoom === "year" &&
+      timelineItems.length < 180 &&
+      timelinePage < timelinePages &&
+      !loadingTimeline
+    ) {
+      loadTimeline(timelinePage + 1, true);
+    }
+  }, [timelineZoom, timelineItems.length, timelinePage, timelinePages, loadingTimeline, loadTimeline]);
 
   useEffect(() => {
     const isSearchChange = prevQueryRef.current !== query;
@@ -529,25 +541,39 @@ export function App() {
           ? prev.map((p) => (idSet.has(p.photo_id) ? { ...p, is_favorite: favorite } : p))
           : null
       );
+      const tid =
+        ids.length > 1
+          ? notify(
+              favorite
+                ? `Adding ${ids.length} item(s) to Favorites...`
+                : `Removing ${ids.length} item(s) from Favorites...`,
+              "loading"
+            )
+          : null;
       try {
         await api.setFavorite(ids, favorite);
-        notify(
-          favorite
-            ? `Added ${ids.length} item(s) to Favorites`
-            : `Removed ${ids.length} item(s) from Favorites`,
-          "success",
-          2000
-        );
+        const msg = favorite
+          ? `Added ${ids.length} item(s) to Favorites`
+          : `Removed ${ids.length} item(s) from Favorites`;
+        if (tid !== null) {
+          resolveToast(tid, msg, "success", 2000);
+        } else {
+          notify(msg, "success", 2000);
+        }
         await refreshMetadata();
         if (mediaFilter === "favorites" && !favorite) {
           await loadTimeline(1, false);
         }
       } catch {
-        notify("Failed to update Favorites", "error");
+        if (tid !== null) {
+          resolveToast(tid, "Failed to update Favorites", "error");
+        } else {
+          notify("Failed to update Favorites", "error");
+        }
         await loadTimeline(1, false);
       }
     },
-    [mediaFilter, notify, refreshMetadata, loadTimeline]
+    [mediaFilter, notify, resolveToast, refreshMetadata, loadTimeline]
   );
 
   const handleMoveToTrash = useCallback(
@@ -706,6 +732,7 @@ export function App() {
                 onToggleIgnore={handleToggleIgnore}
                 onMergeByName={handleMergeByName}
                 onNotify={notify}
+                onResolveToast={resolveToast}
                 onSelectionCountChange={setFloatingBarCount}
               />
             )}
@@ -763,12 +790,15 @@ export function App() {
                 <AlbumsView
                   albums={albums}
                   labels={availableLabels}
+                  modalOpen={Boolean(lbItems || modalAddAlbumIds || modalOrganizeIds)}
                   onOpenAlbum={(aid) => {
                     setSelectedAlbumId(aid);
                     pushHistory({ activeTab: "albums", selectedAlbumId: aid });
                   }}
                   onRefresh={refreshMetadata}
                   onNotify={notify}
+                  onResolveToast={resolveToast}
+                  onSelectionCountChange={setFloatingBarCount}
                 />
               </div>
             )}
@@ -787,12 +817,15 @@ export function App() {
                   onRequestAddToAlbum={(ids) => setModalAddAlbumIds(ids)}
                   onRequestOrganize={(ids) => setModalOrganizeIds(ids)}
                   onRequestTrash={handleMoveToTrash}
-                  onAlbumDeleted={() => {
+                  onAlbumDeleted={async () => {
                     setSelectedAlbumId(null);
-                    refreshMetadata();
+                    await refreshMetadata();
                     pushHistory({ activeTab: "albums", selectedAlbumId: null });
                   }}
+                  onRefreshAlbums={refreshMetadata}
+                  onSelectionCountChange={setFloatingBarCount}
                   onNotify={notify}
+                  onResolveToast={resolveToast}
                 />
               </div>
             )}
@@ -844,6 +877,7 @@ export function App() {
                   loadTimeline(1, false);
                 }}
                 onNotify={notify}
+                onResolveToast={resolveToast}
               />
             )}
           </motion.div>
@@ -862,6 +896,7 @@ export function App() {
             onClose={() => setModalAddAlbumIds(null)}
             onSuccess={refreshMetadata}
             onNotify={notify}
+            onResolveToast={resolveToast}
           />
         )}
       </AnimatePresence>
@@ -871,14 +906,14 @@ export function App() {
           <OrganizeFolderModal
             photoIds={modalOrganizeIds}
             onClose={() => setModalOrganizeIds(null)}
-            onSuccess={(batchId, msg) => {
+            onSuccess={(batchId) => {
               if (batchId) setLastUndoBatchId(batchId);
-              notify(`${msg} · Press Ctrl+Z to undo`, "success", 4200);
               refreshMetadata();
               loadTimeline(1, false);
             }}
             onOpenSettings={() => handleSelectTab("tools")}
             onNotify={notify}
+            onResolveToast={resolveToast}
           />
         )}
       </AnimatePresence>

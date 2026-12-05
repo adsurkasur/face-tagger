@@ -267,6 +267,9 @@ html.theme-transitioning *::after {
   flex: 0 0 auto;
   width: min(100%, calc(var(--row-h) * var(--tile-ratio, 1.33)));
   aspect-ratio: var(--tile-ratio, 1.33);
+  transition:
+    width 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 220ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 @media (min-width: 640px) {

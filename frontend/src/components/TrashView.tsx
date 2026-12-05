@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { api } from "../api";
 import { useGallerySelection } from "../hooks/useGallerySelection";
+import { BANNER_ANIMATE, BANNER_EXIT, BANNER_INITIAL } from "../lib/motion";
 import type { PhotoItem, ToastTone, TrashResponse } from "../types";
 import { EmptyTrashModal } from "./EmptyTrashModal";
 import { Icon } from "./Icon";
@@ -235,10 +236,10 @@ export function TrashView({
       <AnimatePresence>
         {busyAction !== null && (
           <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
+            initial={BANNER_INITIAL}
+            animate={BANNER_ANIMATE}
+            exit={BANNER_EXIT}
+            transition={{ duration: 0.18 }}
             className="rounded-2xl px-4 py-3 space-y-2"
             style={{
               backgroundColor: "var(--md-surface-high)",

@@ -1,5 +1,12 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
+import {
+  MODAL_BACKDROP_TRANSITION,
+  MODAL_PANEL_ANIMATE,
+  MODAL_PANEL_EXIT,
+  MODAL_PANEL_INITIAL,
+  MODAL_PANEL_TRANSITION,
+} from "../lib/motion";
 import { Icon } from "./Icon";
 
 interface EmptyTrashModalProps {
@@ -37,14 +44,15 @@ export function EmptyTrashModal({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
+      transition={MODAL_BACKDROP_TRANSITION}
       onClick={() => !busy && onClose()}
       className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
     >
       <motion.div
-        initial={{ scale: 0.95, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.95, opacity: 0 }}
-        transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
+        initial={MODAL_PANEL_INITIAL}
+        animate={MODAL_PANEL_ANIMATE}
+        exit={MODAL_PANEL_EXIT}
+        transition={MODAL_PANEL_TRANSITION}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md rounded-3xl p-5 shadow-2xl space-y-4"
         style={{

@@ -23,6 +23,12 @@ interface ToolsViewProps {
   onUndoBatch: (batchId: string) => Promise<void>;
   onDataChanged: () => void;
   onNotify: (msg: string, tone?: ToastTone, durationMs?: number) => number;
+  onResolveToast?: (
+    id: number,
+    msg: string,
+    tone: Exclude<ToastTone, "loading">,
+    durationMs?: number
+  ) => void;
 }
 
 const SEEDS: { id: ThemeSeed; name: string; desc: string; swatch: string; container: string }[] = [
@@ -43,6 +49,7 @@ export function ToolsView({
   onUndoBatch,
   onDataChanged,
   onNotify,
+  onResolveToast,
 }: ToolsViewProps) {
   const [running, setRunning] = useState(false);
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -68,18 +75,25 @@ export function ToolsView({
   async function updateSafetySettings(writeEnabled: boolean, roots: string[]) {
     if (savingSettings) return;
     setSavingSettings(true);
+    const tid = onNotify("Saving safety settings...", "loading");
     try {
       const updated = await api.saveSettings(writeEnabled, roots);
       setSettings(updated);
-      onNotify(
-        updated.write_mode_enabled
-          ? "Write Mode enabled inside Allowed Library Roots"
-          : "Read-Only Safe Mode enabled",
-        updated.write_mode_enabled ? "info" : "success"
-      );
+      const msg = updated.write_mode_enabled
+        ? "Write Mode enabled inside Allowed Library Roots"
+        : "Read-Only Safe Mode enabled";
+      if (onResolveToast) {
+        onResolveToast(tid, msg, updated.write_mode_enabled ? "info" : "success");
+      } else {
+        onNotify(msg, updated.write_mode_enabled ? "info" : "success");
+      }
       onDataChanged();
     } catch {
-      onNotify("Failed to update safety settings", "error");
+      if (onResolveToast) {
+        onResolveToast(tid, "Failed to update safety settings", "error");
+      } else {
+        onNotify("Failed to update safety settings", "error");
+      }
     } finally {
       setSavingSettings(false);
     }
@@ -280,6 +294,7 @@ export function ToolsView({
               href="/api/export"
               target="_blank"
               rel="noreferrer"
+              onClick={() => onNotify("Preparing JSON tag mapping export...", "info", 2400)}
               className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-sm font-semibold transition-transform active:scale-95"
               style={{
                 backgroundColor: "var(--md-secondary-container)",
@@ -335,7 +350,7 @@ export function ToolsView({
                 onClick={() =>
                   updateSafetySettings(!settings.write_mode_enabled, settings.allowed_roots)
                 }
-                className="px-4 py-2 rounded-full text-xs font-semibold cursor-pointer shrink-0 transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold cursor-pointer shrink-0 transition-colors disabled:opacity-65 disabled:cursor-wait"
                 style={{
                   backgroundColor: settings.write_mode_enabled
                     ? "var(--md-primary)"
@@ -345,7 +360,16 @@ export function ToolsView({
                     : "var(--md-on-secondary-container)",
                 }}
               >
-                {settings.write_mode_enabled ? "Disable Write Mode" : "Enable Write Mode"}
+                {savingSettings && (
+                  <Icon name="progress_activity" size={14} className="animate-spin" />
+                )}
+                <span>
+                  {savingSettings
+                    ? "Saving..."
+                    : settings.write_mode_enabled
+                    ? "Disable Write Mode"
+                    : "Enable Write Mode"}
+                </span>
               </button>
             </div>
 
@@ -490,13 +514,17 @@ export function ToolsView({
                           type="button"
                           disabled={undoingId === b.batch_id}
                           onClick={() => handleUndo(b.batch_id)}
-                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer shrink-0"
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer shrink-0 disabled:opacity-65"
                           style={{
                             backgroundColor: "var(--md-secondary-container)",
                             color: "var(--md-on-secondary-container)",
                           }}
                         >
-                          <Icon name="undo" size={14} />
+                          <Icon
+                            name={undoingId === b.batch_id ? "progress_activity" : "undo"}
+                            size={14}
+                            className={undoingId === b.batch_id ? "animate-spin" : ""}
+                          />
                           <span>{undoingId === b.batch_id ? "Undoing..." : "Undo"}</span>
                         </button>
                       )}

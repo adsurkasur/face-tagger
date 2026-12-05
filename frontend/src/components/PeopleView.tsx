@@ -14,6 +14,12 @@ interface PeopleViewProps {
   onToggleIgnore: (clusterId: number) => Promise<void>;
   onMergeByName: () => Promise<void>;
   onNotify: (msg: string, tone?: ToastTone, durationMs?: number) => number;
+  onResolveToast?: (
+    id: number,
+    msg: string,
+    tone: Exclude<ToastTone, "loading">,
+    durationMs?: number
+  ) => void;
   onSelectionCountChange?: (count: number) => void;
 }
 
@@ -27,6 +33,7 @@ export function PeopleView({
   onToggleIgnore,
   onMergeByName,
   onNotify,
+  onResolveToast,
   onSelectionCountChange,
 }: PeopleViewProps) {
   const [selectMode, setSelectMode] = useState(false);
@@ -119,15 +126,19 @@ export function PeopleView({
   }
 
   async function handleHideSelected() {
+    if (selectedIds.length === 0 || merging) return;
     setMerging(true);
+    const tid = onNotify(`Updating visibility for ${selectedIds.length} cluster(s)...`, "loading");
     try {
       for (const cid of selectedIds) {
         await onToggleIgnore(cid);
       }
       setSelectedIds([]);
       setSelectMode(false);
+      onResolveToast?.(tid, "Updated cluster visibility", "success");
     } catch {
-      onNotify("Failed to update cluster visibility", "error");
+      onResolveToast?.(tid, "Failed to update cluster visibility", "error");
+      if (!onResolveToast) onNotify("Failed to update cluster visibility", "error");
     } finally {
       setMerging(false);
     }
