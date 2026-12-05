@@ -261,27 +261,24 @@ html.theme-transitioning *::after {
   animation: ft-shimmer 1.5s ease-in-out infinite;
 }
 
-/* Responsive Material You gallery tile sizing */
+/* Responsive Material You natural-aspect gallery tiles (prevents photo/video cropping) */
 .ft-tile {
-  flex-grow: var(--tile-ratio, 1.33);
-  flex-basis: calc(var(--tile-ratio, 1.33) * 124px);
-  height: 148px;
+  --row-h: 152px;
+  flex: 0 0 auto;
+  height: var(--row-h);
+  width: calc(var(--row-h) * var(--tile-ratio, 1.33));
   max-width: 100%;
 }
 
 @media (min-width: 640px) {
   .ft-tile {
-    flex-basis: calc(var(--tile-ratio, 1.33) * 160px);
-    height: 180px;
-    max-width: 340px;
+    --row-h: 184px;
   }
 }
 
 @media (min-width: 1024px) {
   .ft-tile {
-    flex-basis: calc(var(--tile-ratio, 1.33) * 180px);
-    height: 200px;
-    max-width: 360px;
+    --row-h: 210px;
   }
 }
 

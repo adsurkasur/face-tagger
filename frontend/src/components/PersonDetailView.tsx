@@ -311,7 +311,6 @@ export function PersonDetailView({
                 onClick={() => onOpenLightbox(detail.photos, idx)}
               />
             ))}
-            <div className="flex-[10]" />
           </motion.div>
         ) : (
           <motion.div
@@ -339,13 +338,13 @@ export function PersonDetailView({
                       onClick={() => {
                         if (matchingPhotoIdx >= 0) onOpenLightbox(detail.photos, matchingPhotoIdx);
                       }}
-                      className="w-full aspect-square rounded-xl overflow-hidden cursor-pointer"
+                      className="block shrink-0 w-full aspect-square rounded-xl overflow-hidden cursor-pointer"
                     >
                       <img
                         src={`/thumbs/${f.thumb}`}
                         alt=""
                         loading="lazy"
-                        className="w-full h-full object-cover hover:scale-105 transition-transform"
+                        className="block w-full h-full object-cover object-center hover:scale-105 transition-transform"
                       />
                     </button>
                     <div className="flex items-center justify-between gap-1">

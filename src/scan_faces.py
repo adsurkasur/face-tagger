@@ -57,7 +57,12 @@ def save_face_thumb(img: Image.Image, bbox: np.ndarray, out_path: Path, size: in
     if right <= left or bottom <= top:
         return
 
-    crop = img.crop((left, top, right, bottom)).resize((size, size), Image.Resampling.LANCZOS)
+    crop = ImageOps.fit(
+        img.crop((left, top, right, bottom)),
+        (size, size),
+        method=Image.Resampling.LANCZOS,
+        centering=(0.5, 0.5),
+    )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     crop.save(out_path, format="JPEG", quality=85)
 

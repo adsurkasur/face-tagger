@@ -190,7 +190,6 @@ export function TimelineView({
                       onClick={() => onOpenLightbox(items, globalIdx)}
                     />
                   ))}
-                  <div className="flex-[10]" />
                 </div>
               </section>
             ))}

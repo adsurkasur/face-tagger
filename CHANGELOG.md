@@ -4,6 +4,15 @@ All notable changes to **Face Tagger Gallery** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [1.0.1] - 2026-12-06
+
+### Fixed
+- **Windows File Explorer Reveal (`src/platform_utils.py`):** Switched Windows reveal to native Win32 Shell COM (`SHOpenFolderAndSelectItems` with 64-bit safe `ctypes` signatures) plus detached window fallback so revealing files from the background server works reliably and highlights the selected file.
+- **Natural-Aspect Thumbnails (`PhotoTile.tsx`, `index.css`):** Replaced flex-grow distortion with exact uniform-row aspect sizing and automatic `object-contain` for extreme aspect ratios (tall screenshots / wide panoramas) to avoid cropping thumbnails.
+- **Aspect-Safe Face Crops (`scan_faces.py`, `fix_face_thumbs.py`):** Switched edge-clamped face thumbnails to `ImageOps.fit` so faces near photo borders are cleanly centered/cropped to 1:1 instead of stretched/squashed.
+- **Sticky Lightbox Info Drawer (`Lightbox.tsx`):** Toggling Details via `(i)` or the info button now persists across photo navigation and Lightbox close/reopen (`localStorage` `"ft-lb-info"`).
+- **Clearer Reveal Toast Copy:** `/api/system` and `/api/photo/{id}/reveal` now expose `file_manager_name` (`"File Explorer"`, `"Finder"`, `"File Manager"`), producing natural feedback such as `"Revealed in File Explorer"`.
+
 ## [1.0.0] - 2026-12-06
 
 ### Added

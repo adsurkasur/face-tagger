@@ -126,6 +126,7 @@ export interface SystemInfo {
   platform: string;
   os_name: string;
   file_manager_label: string;
+  file_manager_name: string;
 }
 
 export type ToastTone = "success" | "info" | "loading" | "error";

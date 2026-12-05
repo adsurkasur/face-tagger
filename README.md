@@ -1,6 +1,6 @@
 # Face Tagger Gallery
 
-[![Version](https://img.shields.io/badge/version-1.0.0-brightgreen.svg)](VERSION)
+[![Version](https://img.shields.io/badge/version-1.0.1-brightgreen.svg)](VERSION)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%E2%80%933.12-3776AB.svg)](pyproject.toml)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#cross-platform-installation)

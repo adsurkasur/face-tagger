@@ -18,8 +18,9 @@ function formatDuration(sec: number): string {
 }
 
 export function PhotoTile({ item, onClick, showMetaOverlay = false }: PhotoTileProps) {
-  const ratio = item.width > 0 && item.height > 0 ? item.width / item.height : 1.33;
-  const clampedRatio = Math.max(0.65, Math.min(1.85, ratio));
+  const rawRatio = item.width > 0 && item.height > 0 ? item.width / item.height : 1.33;
+  const tileRatio = Math.max(0.45, Math.min(2.4, rawRatio));
+  const isExtremeRatio = rawRatio < 0.45 || rawRatio > 2.4;
   const isVideo = item.media_type === "video";
 
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -63,7 +64,7 @@ export function PhotoTile({ item, onClick, showMetaOverlay = false }: PhotoTileP
       className="ft-tile group relative overflow-hidden rounded-xl cursor-pointer focus:outline-none"
       style={
         {
-          "--tile-ratio": clampedRatio,
+          "--tile-ratio": tileRatio,
           backgroundColor: "var(--md-surface-container)",
         } as CSSProperties
       }
@@ -90,7 +91,7 @@ export function PhotoTile({ item, onClick, showMetaOverlay = false }: PhotoTileP
           }
         }}
         onError={() => setLoaded(true)}
-        className={`w-full h-full object-cover transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.2,0,0,1)] ${
+        className={`w-full h-full ${isExtremeRatio ? "object-contain" : "object-cover"} transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.2,0,0,1)] ${
           loaded ? "opacity-100 scale-100 group-hover:scale-[1.03]" : "opacity-0 scale-[1.03]"
         }`}
       />

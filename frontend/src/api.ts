@@ -100,7 +100,12 @@ export const api = {
   photoFaces: (photoId: number) =>
     jsonFetch<PhotoFacesResponse>(`/api/photos/${photoId}/faces`),
   revealPhoto: (photoId: number) =>
-    jsonFetch<{ status: string; path: string; file_manager?: string }>(`/api/photo/${photoId}/reveal`, {
+    jsonFetch<{
+      status: string;
+      path: string;
+      file_manager?: string;
+      file_manager_name?: string;
+    }>(`/api/photo/${photoId}/reveal`, {
       method: "POST",
     }),
   folders: () => jsonFetch<FolderItem[]>("/api/folders"),

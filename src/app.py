@@ -810,10 +810,12 @@ def reveal_photo_in_explorer(photo_id: int) -> dict:
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
+    info = get_platform_info()
     return {
         "status": "ok",
         "path": str(photo_path),
-        "file_manager": get_platform_info()["file_manager_label"],
+        "file_manager": info["file_manager_label"],
+        "file_manager_name": info["file_manager_name"],
     }
 
 

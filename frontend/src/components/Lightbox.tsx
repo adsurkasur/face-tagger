@@ -9,6 +9,7 @@ interface LightboxProps {
   index: number;
   existingNames?: string[];
   fileManagerLabel?: string;
+  fileManagerName?: string;
   onClose: () => void;
   onNavigate: (newIndex: number) => void;
   onNotify: (msg: string, tone?: ToastTone, durationMs?: number) => number;
@@ -44,6 +45,7 @@ export function Lightbox({
   index,
   existingNames = [],
   fileManagerLabel = "Show in File Manager",
+  fileManagerName = "File Manager",
   onClose,
   onNavigate,
   onNotify,
@@ -53,7 +55,13 @@ export function Lightbox({
   const item = items[index];
   const [meta, setMeta] = useState<PhotoFacesResponse | null>(null);
   const [showFaces, setShowFaces] = useState(true);
-  const [showInfo, setShowInfo] = useState(false);
+  const [showInfo, setShowInfo] = useState<boolean>(
+    () => localStorage.getItem("ft-lb-info") === "1"
+  );
+
+  useEffect(() => {
+    localStorage.setItem("ft-lb-info", showInfo ? "1" : "0");
+  }, [showInfo]);
 
   // Smooth zoom & pan state
   const [zoom, setZoom] = useState(1);
@@ -336,12 +344,16 @@ export function Lightbox({
   }
 
   async function handleReveal() {
-    const tid = onNotify(`Opening ${fileManagerLabel}...`, "loading");
+    const tid = onNotify(`Opening ${fileManagerName}...`, "loading");
     try {
       const res = await api.revealPhoto(item.photo_id);
-      onResolveToast(tid, `Opened in ${res.file_manager || fileManagerLabel}`, "success");
+      onResolveToast(
+        tid,
+        `Revealed in ${res.file_manager_name || fileManagerName}`,
+        "success"
+      );
     } catch {
-      onResolveToast(tid, "Could not open native file manager", "error");
+      onResolveToast(tid, `Could not open ${fileManagerName}`, "error");
     }
   }
 

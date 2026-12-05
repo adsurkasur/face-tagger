@@ -615,6 +615,7 @@ export function App() {
             index={lbIndex}
             existingNames={existingNames}
             fileManagerLabel={systemInfo?.file_manager_label}
+            fileManagerName={systemInfo?.file_manager_name}
             onClose={closeLightbox}
             onNavigate={setLbIndex}
             onNotify={notify}
