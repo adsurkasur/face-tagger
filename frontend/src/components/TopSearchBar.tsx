@@ -13,6 +13,8 @@ interface TopSearchBarProps {
   stats: Stats | null;
 }
 
+const SMART_HINTS = ["favorite", "video", "motion", "face", "2025", "2024"];
+
 export function TopSearchBar({
   query,
   onChangeQuery,
@@ -43,7 +45,7 @@ export function TopSearchBar({
               onFocus={() => setFocused(true)}
               onBlur={() => setTimeout(() => setFocused(false), 180)}
               onChange={(e) => onChangeQuery(e.target.value)}
-              placeholder="Search people, folders, or filenames..."
+              placeholder="Search people, dates (2025, Jan 2024, 2025-08), folders, video/favorite..."
               className="w-full bg-transparent outline-none text-sm"
               style={{ color: "var(--md-on-surface)" }}
             />
@@ -66,59 +68,90 @@ export function TopSearchBar({
             </AnimatePresence>
           </div>
 
-          {/* Quick Person Chips Dropdown when focused */}
+          {/* Quick Smart Filters & Person Chips Dropdown when focused */}
           <AnimatePresence>
-            {focused && availableLabels.length > 0 && (
+            {focused && (
               <motion.div
                 initial={{ opacity: 0, y: -6, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.98 }}
                 transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
-                className="absolute left-0 right-0 mt-2 p-3.5 rounded-3xl shadow-xl z-40"
+                className="absolute left-0 right-0 mt-2 p-3.5 rounded-3xl shadow-xl z-40 space-y-3"
                 style={{
                   backgroundColor: "var(--md-surface-highest)",
                   border: "1px solid var(--md-outline-variant)",
                 }}
               >
-                <div className="text-xs font-medium mb-2.5 px-1" style={{ color: "var(--md-on-surface-variant)" }}>
-                  Filter by named people (combine multiple)
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {availableLabels.map((lbl) => {
-                    const active = selectedLabels.includes(lbl.label);
-                    return (
+                <div>
+                  <div className="text-[11px] font-semibold mb-1.5 px-1" style={{ color: "var(--md-on-surface-variant)" }}>
+                    Smart date &amp; media filters (combine with spaces)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SMART_HINTS.map((hint) => (
                       <button
-                        key={lbl.label}
+                        key={hint}
                         type="button"
                         onMouseDown={(e) => {
                           e.preventDefault();
-                          onToggleLabel(lbl.label);
+                          const trimmed = query.trim();
+                          if (trimmed.toLowerCase().includes(hint)) return;
+                          onChangeQuery(trimmed ? `${trimmed} ${hint}` : hint);
                         }}
-                        className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-transform active:scale-95"
+                        className="px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer"
                         style={{
-                          backgroundColor: active
-                            ? "var(--md-primary-container)"
-                            : "var(--md-surface-container)",
-                          color: active
-                            ? "var(--md-on-primary-container)"
-                            : "var(--md-on-surface)",
+                          backgroundColor: "var(--md-surface-container)",
+                          color: "var(--md-on-surface)",
                         }}
                       >
-                        {lbl.cover_thumb ? (
-                          <img
-                            src={`/thumbs/${lbl.cover_thumb}`}
-                            alt=""
-                            className="w-5 h-5 rounded-full object-cover"
-                          />
-                        ) : (
-                          <Icon name="person" size={16} />
-                        )}
-                        <span>{lbl.label}</span>
-                        <span className="opacity-70">{lbl.photo_count}</span>
+                        {hint}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
                 </div>
+
+                {availableLabels.length > 0 && (
+                  <div>
+                    <div className="text-[11px] font-semibold mb-1.5 px-1" style={{ color: "var(--md-on-surface-variant)" }}>
+                      Filter by named people (combine multiple)
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {availableLabels.map((lbl) => {
+                        const active = selectedLabels.includes(lbl.label);
+                        return (
+                          <button
+                            key={lbl.label}
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              onToggleLabel(lbl.label);
+                            }}
+                            className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-transform active:scale-95"
+                            style={{
+                              backgroundColor: active
+                                ? "var(--md-primary-container)"
+                                : "var(--md-surface-container)",
+                              color: active
+                                ? "var(--md-on-primary-container)"
+                                : "var(--md-on-surface)",
+                            }}
+                          >
+                            {lbl.cover_thumb ? (
+                              <img
+                                src={`/thumbs/${lbl.cover_thumb}`}
+                                alt=""
+                                className="w-5 h-5 rounded-full object-cover"
+                              />
+                            ) : (
+                              <Icon name="person" size={16} />
+                            )}
+                            <span>{lbl.label}</span>
+                            <span className="opacity-70">{lbl.photo_count}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </motion.div>
             )}
           </AnimatePresence>

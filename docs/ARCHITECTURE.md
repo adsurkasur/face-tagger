@@ -34,6 +34,7 @@ SQLite is configured in **WAL mode** (`PRAGMA journal_mode=WAL`) with `busy_time
    - `size_bytes`, `mtime`, `taken_at` — change-detection & EXIF chronological sorting
    - `width`, `height` — upright visual display dimensions (post-EXIF / post-video-rotation)
    - `media_type` (`'image' | 'video'`), `has_motion` (`0 | 1`), `duration` (`REAL` seconds)
+   - `is_favorite` (`0 | 1`), `deleted_at` (`TEXT`), `original_path` (`TEXT`), `trash_path` (`TEXT`)
    - `face_count`, `scanned_at`, `status`, `error_msg`
 
 2. **`faces`**
@@ -48,6 +49,12 @@ SQLite is configured in **WAL mode** (`PRAGMA journal_mode=WAL`) with `busy_time
    - `face_id` (`INTEGER PRIMARY KEY FK -> faces.id ON DELETE CASCADE`)
    - `label` (`TEXT NOT NULL`), `updated_at`
    - Automatically updated whenever the user labels a cluster, merges clusters, auto-merges duplicate names, or removes/reassigns individual faces.
+
+5. **`albums` & `album_items`**
+   - Stores Soft Albums (`kind = 'soft'`) and inclusive Smart Person Albums (`kind = 'smart_person'`, `rule_json` with `include_labels` + `match: 'any' | 'all'`). Smart albums sync automatically on cluster edits and re-clustering.
+
+6. **`app_settings` & `file_operations`**
+   - Persists opt-in `write_mode_enabled` (default OFF), `allowed_roots`, and reversible `batch_id` undo records for `move`, `copy`, `hardlink`, `trash`, `soft_trash`, and `restore` operations.
 
 ---
 

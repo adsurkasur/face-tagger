@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import type { MediaFilter, PhotoItem } from "../types";
+import { useGallerySelection } from "../hooks/useGallerySelection";
+import type { MediaFilter, PhotoItem, TimelineZoom } from "../types";
+import { BatchActionBar } from "./BatchActionBar";
 import { Icon } from "./Icon";
 import { PhotoTile } from "./PhotoTile";
 
@@ -14,11 +16,21 @@ interface TimelineViewProps {
   isFilterPending: boolean;
   mediaFilter: MediaFilter;
   onChangeMediaFilter: (val: MediaFilter) => void;
+  zoom: TimelineZoom;
+  onChangeZoom: (z: TimelineZoom) => void;
   activeFolder: string;
   onClearFolder: () => void;
   onLoadMore: () => void;
+  lightboxOpen: boolean;
   onOpenLightbox: (items: PhotoItem[], index: number) => void;
+  onToggleFavorite: (ids: number[], favorite: boolean) => void;
+  onRequestAddToAlbum: (ids: number[]) => void;
+  onRequestOrganize: (ids: number[]) => void;
+  onRequestTrash: (ids: number[]) => void;
+  onSelectionCountChange?: (count: number) => void;
 }
+
+const ZOOM_ORDER: TimelineZoom[] = ["year", "month", "day"];
 
 export function TimelineView({
   items,
@@ -30,12 +42,61 @@ export function TimelineView({
   isFilterPending,
   mediaFilter,
   onChangeMediaFilter,
+  zoom,
+  onChangeZoom,
   activeFolder,
   onClearFolder,
   onLoadMore,
+  lightboxOpen,
   onOpenLightbox,
+  onToggleFavorite,
+  onRequestAddToAlbum,
+  onRequestOrganize,
+  onRequestTrash,
+  onSelectionCountChange,
 }: TimelineViewProps) {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const gridContainerRef = useRef<HTMLDivElement | null>(null);
+  const zoomCooldownRef = useRef<number>(0);
+
+  const selection = useGallerySelection({
+    items,
+    disabled: lightboxOpen,
+    onOpenItem: (idx) => onOpenLightbox(items, idx),
+    onShortcutFavorite: (ids) => {
+      const sel = items.filter((p) => ids.includes(p.photo_id));
+      const allFav = sel.length > 0 && sel.every((p) => Boolean(p.is_favorite));
+      onToggleFavorite(ids, !allFav);
+    },
+    onShortcutAlbum: onRequestAddToAlbum,
+    onShortcutTrash: onRequestTrash,
+  });
+
+  useEffect(() => {
+    onSelectionCountChange?.(selection.selectedCount);
+  }, [selection.selectedCount, onSelectionCountChange]);
+
+  // Ctrl + Wheel / trackpad pinch zoom steps smoothly Year <-> Month <-> Day
+  useEffect(() => {
+    const el = gridContainerRef.current;
+    if (!el) return;
+    function onWheel(e: WheelEvent) {
+      if (!e.ctrlKey || lightboxOpen) return;
+      e.preventDefault();
+      const now = Date.now();
+      if (now - zoomCooldownRef.current < 260) return;
+      const curIdx = ZOOM_ORDER.indexOf(zoom);
+      if (e.deltaY < 0 && curIdx < ZOOM_ORDER.length - 1) {
+        zoomCooldownRef.current = now;
+        onChangeZoom(ZOOM_ORDER[curIdx + 1]);
+      } else if (e.deltaY > 0 && curIdx > 0) {
+        zoomCooldownRef.current = now;
+        onChangeZoom(ZOOM_ORDER[curIdx - 1]);
+      }
+    }
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [zoom, onChangeZoom, lightboxOpen]);
 
   useEffect(() => {
     const el = sentinelRef.current;
@@ -57,22 +118,41 @@ export function TimelineView({
   const grouped = useMemo(() => {
     const map = new Map<string, { item: PhotoItem; globalIdx: number }[]>();
     items.forEach((item, idx) => {
-      const key = item.date_group || "Unknown Date";
+      const key =
+        zoom === "day"
+          ? item.day_group || item.date_group || "Unknown Date"
+          : zoom === "year"
+          ? item.year_group || "Unknown"
+          : item.date_group || "Unknown Date";
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push({ item, globalIdx: idx });
     });
     return Array.from(map.entries());
-  }, [items]);
+  }, [items, zoom]);
 
   const filterOptions: { val: MediaFilter; label: string; icon: string | null }[] = [
     { val: "all", label: "All", icon: null },
+    { val: "favorites", label: "Favorites", icon: "star" },
     { val: "faces", label: "Faces", icon: "face" },
     { val: "motion", label: "Motion", icon: "motion_photos_on" },
     { val: "videos", label: "Videos", icon: "movie" },
   ];
 
+  const zoomOptions: { val: TimelineZoom; label: string }[] = [
+    { val: "day", label: "Day" },
+    { val: "month", label: "Month" },
+    { val: "year", label: "Year" },
+  ];
+
+  const zoomClass =
+    zoom === "day" ? "ft-zoom-day" : zoom === "year" ? "ft-zoom-year" : "";
+
+  const selectedItems = items.filter((p) => selection.selectedSet.has(p.photo_id));
+  const allSelectedFav =
+    selectedItems.length > 0 && selectedItems.every((p) => Boolean(p.is_favorite));
+
   return (
-    <div className="px-4 md:px-8 pb-28 md:pb-16">
+    <div ref={gridContainerRef} className="px-4 md:px-8 pb-32 md:pb-20">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div className="flex items-center gap-3 flex-wrap">
@@ -103,49 +183,89 @@ export function TimelineView({
           </AnimatePresence>
         </div>
 
-        {/* M3 Sliding Segmented Media Filter */}
-        <div
-          className="inline-flex p-1 rounded-full max-w-full overflow-x-auto"
-          style={{ backgroundColor: "var(--md-surface-container)" }}
-        >
-          {filterOptions.map((opt) => {
-            const active = mediaFilter === opt.val;
-            return (
-              <button
-                key={opt.val}
-                type="button"
-                onClick={() => onChangeMediaFilter(opt.val)}
-                className="relative inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium cursor-pointer"
-              >
-                {active && (
-                  <motion.div
-                    layoutId="faces-filter-pill"
-                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                    className="absolute inset-0 rounded-full"
-                    style={{ backgroundColor: "var(--md-secondary-container)" }}
-                  />
-                )}
-                <span
-                  className="relative z-10 inline-flex items-center gap-1.5"
-                  style={{
-                    color: active
-                      ? "var(--md-on-secondary-container)"
-                      : "var(--md-on-surface-variant)",
-                  }}
+        <div className="flex flex-wrap items-center gap-2 max-w-full">
+          {/* Google Photos-style Day / Month / Year Zoom Switcher */}
+          <div
+            className="inline-flex items-center p-1 rounded-full"
+            style={{ backgroundColor: "var(--md-surface-container)" }}
+            title="Timeline Zoom (or Ctrl + Scroll over grid)"
+          >
+            {zoomOptions.map((z) => {
+              const active = zoom === z.val;
+              return (
+                <button
+                  key={z.val}
+                  type="button"
+                  onClick={() => onChangeZoom(z.val)}
+                  className="relative px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer"
                 >
-                  {opt.icon && <Icon name={opt.icon} size={15} filled={active} />}
-                  <span>{opt.label}</span>
-                </span>
-              </button>
-            );
-          })}
+                  {active && (
+                    <motion.div
+                      layoutId="timeline-zoom-pill"
+                      transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                      className="absolute inset-0 rounded-full"
+                      style={{ backgroundColor: "var(--md-primary-container)" }}
+                    />
+                  )}
+                  <span
+                    className="relative z-10"
+                    style={{
+                      color: active
+                        ? "var(--md-on-primary-container)"
+                        : "var(--md-on-surface-variant)",
+                    }}
+                  >
+                    {z.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* M3 Sliding Segmented Media Filter */}
+          <div
+            className="inline-flex p-1 rounded-full max-w-full overflow-x-auto"
+            style={{ backgroundColor: "var(--md-surface-container)" }}
+          >
+            {filterOptions.map((opt) => {
+              const active = mediaFilter === opt.val;
+              return (
+                <button
+                  key={opt.val}
+                  type="button"
+                  onClick={() => onChangeMediaFilter(opt.val)}
+                  className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer shrink-0"
+                >
+                  {active && (
+                    <motion.div
+                      layoutId="faces-filter-pill"
+                      transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                      className="absolute inset-0 rounded-full"
+                      style={{ backgroundColor: "var(--md-secondary-container)" }}
+                    />
+                  )}
+                  <span
+                    className="relative z-10 inline-flex items-center gap-1.5"
+                    style={{
+                      color: active
+                        ? "var(--md-on-secondary-container)"
+                        : "var(--md-on-surface-variant)",
+                    }}
+                  >
+                    {opt.icon && <Icon name={opt.icon} size={15} filled={active} />}
+                    <span>{opt.label}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
       {/* Smooth Cross-Fading Timeline Container */}
       <AnimatePresence mode="wait">
         <motion.div
-          key={filterKey}
+          key={`${filterKey}-${zoom}`}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: isFilterPending ? 0.35 : 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
@@ -167,10 +287,14 @@ export function TimelineView({
             </motion.div>
           )}
 
-          {/* Timeline Sections Grouped by Month */}
-          <div className="flex flex-col gap-8">
-            {grouped.map(([monthLabel, entries]) => (
-              <section key={monthLabel}>
+          {/* Timeline Sections Grouped by Zoom Granularity */}
+          <div
+            className={`flex flex-col ${zoom === "year" ? "gap-5" : "gap-8"} ${zoomClass} ${
+              selection.isPainting ? "cursor-crosshair select-none" : ""
+            }`}
+          >
+            {grouped.map(([groupLabel, entries]) => (
+              <section key={groupLabel}>
                 <h2
                   className="text-sm font-semibold mb-3 sticky top-[72px] z-20 inline-block px-3.5 py-1 rounded-full"
                   style={{
@@ -178,16 +302,22 @@ export function TimelineView({
                     color: "var(--md-on-surface)",
                   }}
                 >
-                  {monthLabel}
+                  {groupLabel}
                 </h2>
 
-                <div className="flex flex-wrap gap-2">
+                <div className={`flex flex-wrap ${zoom === "year" ? "gap-1.5" : "gap-2"}`}>
                   {entries.map(({ item, globalIdx }) => (
                     <PhotoTile
                       key={item.photo_id}
                       item={item}
-                      showMetaOverlay
-                      onClick={() => onOpenLightbox(items, globalIdx)}
+                      index={globalIdx}
+                      selected={selection.selectedSet.has(item.photo_id)}
+                      selectionMode={selection.selectionMode}
+                      showMetaOverlay={zoom !== "year"}
+                      onClick={(e) => selection.handleTileClick(globalIdx, e)}
+                      onToggleSelect={(e) => selection.toggleIndex(globalIdx, e.shiftKey)}
+                      onPointerDownTile={(e) => selection.handlePointerDownTile(globalIdx, e)}
+                      onToggleFavorite={() => onToggleFavorite([item.photo_id], !item.is_favorite)}
                     />
                   ))}
                 </div>
@@ -212,6 +342,18 @@ export function TimelineView({
           </div>
         )}
       </div>
+
+      <BatchActionBar
+        selectedCount={selection.selectedCount}
+        totalCount={items.length}
+        allSelectedFavorited={allSelectedFav}
+        onSelectAll={selection.selectAll}
+        onClear={selection.clearSelection}
+        onFavorite={(fav) => onToggleFavorite(selection.selectedIds, fav)}
+        onAddToAlbum={() => onRequestAddToAlbum(selection.selectedIds)}
+        onOrganize={() => onRequestOrganize(selection.selectedIds)}
+        onTrash={() => onRequestTrash(selection.selectedIds)}
+      />
     </div>
   );
 }

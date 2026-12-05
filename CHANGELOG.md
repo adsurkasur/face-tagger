@@ -4,6 +4,21 @@ All notable changes to **Face Tagger Gallery** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [1.1.0] - 2026-12-06
+
+### Added
+- **Multi-Select Gallery Gestures & Batch Action Bar (`useGallerySelection.ts`, `BatchActionBar.tsx`):** Full Google Photos-style selection across Timeline, Person Detail, Album Detail, and Trash using hover/mode checkboxes, `Ctrl/Cmd+Click` toggle, `Shift+Click` range select, **click-hold-slide** paint-drag selection across tiles (`180ms` hold or drag in selection mode), plus keyboard shortcuts (`Ctrl/Cmd+A`, `Esc`, `S` favorite, `A` album, `Delete` trash, `Ctrl/Cmd+Z` undo).
+- **Favorites, Soft Albums & Inclusive Smart Person Albums (`AlbumsView.tsx`, `AlbumDetailView.tsx`, `AddToAlbumModal.tsx`):** Favorite toggle (`is_favorite`) across tiles, Lightbox, and `Favorites` filter pill; Soft Albums stored in SQLite without modifying disk files; Smart Person Albums defaulting to inclusive `any` matching (plus `all` together option) with automatic sync on scan/re-cluster/rename/merge and streaming ZIP export (`/api/albums/{id}/export-zip`).
+- **Guarded Hard Folder Organization (`OrganizeFolderModal.tsx`, `src/file_ops.py`):** Opt-in Write Mode (OFF by default) + Allowed Library Root boundary validation; per-operation **Move**, **Copy**, or same-volume **Hardlink** selector; interactive folder tree browser + **New Folder**; Live Dry-Run Preview (count, byte size, paired Live Photo sidecars, collisions, multi-person warning); `file_operations` journal and 1-click Undo (`Ctrl/Cmd+Z`).
+- **Two-Stage Honest Trash / Recycle Bin (`TrashView.tsx`, `EmptyTrashModal.tsx`):** Stage 1 stages files into `.face-tagger-trash/<batch_id>/` (or Soft Trash DB-hide when Write Mode is OFF) with 1-click Restore; Stage 2 **Empty Trash** displays an honest confirmation modal explicitly explaining transfer to OS Trash (`Windows Recycle Bin` / `macOS Trash` / `System Trash`) via `send2trash`, plus an explicit opt-in checkbox to bypass permanently.
+- **Video Multi-Frame Face Detection & Clustering (`src/media.py`, `src/scan_faces.py`, `src/scan_video_faces.py`):** Samples up to 6 rotation-corrected frames per video, deduplicates per-person embeddings per clip (`cos >= 0.60`), saves aspect-safe `1:1` crops, and includes indexed videos seamlessly in People & prototype clustering.
+- **Smart Date/Keyword Search & Day/Month/Year Timeline Zoom (`src/app.py`, `TimelineView.tsx`):** Search supports `YYYY-MM-DD`, `YYYY-MM`, English/Indonesian month names + years, standalone years, and keywords (`video`, `motion`, `favorite`, `face`); Timeline adds `Day` / `Month` / `Year` zoom pills plus `Ctrl+Wheel` grid zooming.
+- **Real Interactive Name Autocomplete (`NameInput.tsx`) & Back-to-Top (`BackToTopButton.tsx`):** Replaced misleading browser `<datalist>` arrows with a functional Material You autocomplete dropdown, plus a compact floating Back-to-Top button that dynamically lifts above active batch bars.
+
+### Fixed
+- **Zero-Letterbox Gallery Tiles & Smooth Hover Scale (`index.css`, `PhotoTile.tsx`, `Lightbox.tsx`):** Eliminated black letterbox bars in both tiles and sharp Lightbox frames by dynamically syncing aspect ratios and removing fixed tall wrappers; animated explicit GPU `transform: scale(1.045)` to prevent Tailwind v4 `scale` snapping.
+- **Stale Video Portrait Thumbnails:** Added dimension-versioned cache busting (`&v=WxH`) and server-side orientation mismatch regeneration in `/api/photo/{id}`.
+
 ## [1.0.1] - 2026-12-06
 
 ### Fixed

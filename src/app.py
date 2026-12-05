@@ -1,9 +1,11 @@
 """FastAPI backend for Material You Local Face Tagger UI (Photos, Motion Photos, & Videos)."""
 
-from datetime import datetime, timezone
+import calendar
+from datetime import datetime, timedelta, timezone
 import io
 import math
 from pathlib import Path
+import re
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
@@ -16,6 +18,8 @@ import uvicorn
 from src import __version__
 from src.cluster_faces import cluster_faces
 from src.db import DEFAULT_DB_PATH, DEFAULT_THUMBS_DIR, get_conn, init_db
+from src.file_ops import sync_smart_albums
+from src.gallery_routes import router as gallery_router
 from src.media import (
     detect_motion_photo,
     find_motion_mp4_slice,
@@ -32,6 +36,7 @@ FRONTEND_DIST = APP_ROOT / "frontend" / "dist"
 FRONTEND_ASSETS = FRONTEND_DIST / "assets"
 
 app = FastAPI(title="Face Tagger Gallery", version=__version__)
+app.include_router(gallery_router)
 
 DEFAULT_THUMBS_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/thumbs", StaticFiles(directory=str(DEFAULT_THUMBS_DIR)), name="thumbs")
@@ -139,7 +144,159 @@ def _format_date_group(ts: float | None) -> str:
         return "Unknown Date"
 
 
+def _format_day_group(ts: float | None) -> str:
+    if not ts:
+        return "Unknown Date"
+    try:
+        dt = datetime.fromtimestamp(ts)
+        return dt.strftime("%a, %b %d, %Y").replace(" 0", " ")
+    except (OSError, ValueError):
+        return "Unknown Date"
+
+
+def _format_year_group(ts: float | None) -> str:
+    if not ts:
+        return "Unknown"
+    try:
+        return datetime.fromtimestamp(ts).strftime("%Y")
+    except (OSError, ValueError):
+        return "Unknown"
+
+
+_MONTH_MAP: dict[str, int] = {
+    "jan": 1, "january": 1, "januari": 1,
+    "feb": 2, "february": 2, "februari": 2,
+    "mar": 3, "march": 3, "maret": 3,
+    "apr": 4, "april": 4,
+    "may": 5, "mei": 5,
+    "jun": 6, "june": 6, "juni": 6,
+    "jul": 7, "july": 7, "juli": 7,
+    "aug": 8, "august": 8, "agu": 8, "agustus": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10, "okt": 10, "oktober": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12, "des": 12, "desember": 12,
+}
+
+
+def _parse_smart_search(q: str) -> tuple[list[str], list]:
+    """Parse smart date expressions, media keywords, and free-text tokens into SQL clauses."""
+    clauses: list[str] = []
+    params: list = []
+    raw = q.strip()
+    if not raw:
+        return clauses, params
+
+    ts_expr = "COALESCE(p.taken_at, p.mtime)"
+    working = raw
+
+    # 1. Exact YYYY-MM-DD or YYYY/MM/DD
+    def _consume_ymd(m: re.Match) -> str:
+        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        try:
+            start = datetime(y, mo, d, 0, 0, 0)
+            end = start + timedelta(days=1)
+            clauses.append(f"{ts_expr} >= ? AND {ts_expr} < ?")
+            params.extend([start.timestamp(), end.timestamp()])
+            return " "
+        except ValueError:
+            return m.group(0)
+
+    working = re.sub(r"\b(19\d{2}|20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b", _consume_ymd, working)
+
+    # 2. Month & Year YYYY-MM or YYYY/MM
+    def _consume_ym(m: re.Match) -> str:
+        y, mo = int(m.group(1)), int(m.group(2))
+        if 1 <= mo <= 12:
+            days = calendar.monthrange(y, mo)[1]
+            start = datetime(y, mo, 1, 0, 0, 0)
+            end = start + timedelta(days=days)
+            clauses.append(f"{ts_expr} >= ? AND {ts_expr} < ?")
+            params.extend([start.timestamp(), end.timestamp()])
+            return " "
+        return m.group(0)
+
+    working = re.sub(r"\b(19\d{2}|20\d{2})[-/](\d{1,2})\b", _consume_ym, working)
+
+    # 3. Month name + optional Year (EN & ID)
+    month_keys = "|".join(sorted(_MONTH_MAP.keys(), key=len, reverse=True))
+    month_year_re = re.compile(rf"\b({month_keys})\s+(19\d{{2}}|20\d{{2}})\b", re.IGNORECASE)
+
+    def _consume_my(m: re.Match) -> str:
+        mo = _MONTH_MAP.get(m.group(1).lower())
+        y = int(m.group(2))
+        if mo:
+            days = calendar.monthrange(y, mo)[1]
+            start = datetime(y, mo, 1, 0, 0, 0)
+            end = start + timedelta(days=days)
+            clauses.append(f"{ts_expr} >= ? AND {ts_expr} < ?")
+            params.extend([start.timestamp(), end.timestamp()])
+            return " "
+        return m.group(0)
+
+    working = month_year_re.sub(_consume_my, working)
+
+    # Year + Month name (e.g. "2024 Mei")
+    year_month_re = re.compile(rf"\b(19\d{{2}}|20\d{{2}})\s+({month_keys})\b", re.IGNORECASE)
+
+    def _consume_ym_word(m: re.Match) -> str:
+        y = int(m.group(1))
+        mo = _MONTH_MAP.get(m.group(2).lower())
+        if mo:
+            days = calendar.monthrange(y, mo)[1]
+            start = datetime(y, mo, 1, 0, 0, 0)
+            end = start + timedelta(days=days)
+            clauses.append(f"{ts_expr} >= ? AND {ts_expr} < ?")
+            params.extend([start.timestamp(), end.timestamp()])
+            return " "
+        return m.group(0)
+
+    working = year_month_re.sub(_consume_ym_word, working)
+
+    # Remaining tokens: standalone month name, standalone year, media keywords, or text search
+    remaining_tokens: list[str] = []
+    for tok in working.split():
+        low = tok.lower()
+        if low in _MONTH_MAP:
+            mo = _MONTH_MAP[low]
+            clauses.append(f"strftime('%m', {ts_expr}, 'unixepoch', 'localtime') = ?")
+            params.append(f"{mo:02d}")
+        elif re.fullmatch(r"(19\d{2}|20\d{2})", low):
+            y = int(low)
+            start = datetime(y, 1, 1, 0, 0, 0)
+            end = datetime(y + 1, 1, 1, 0, 0, 0)
+            clauses.append(f"{ts_expr} >= ? AND {ts_expr} < ?")
+            params.extend([start.timestamp(), end.timestamp()])
+        elif low in {"video", "videos", "clip", "clips"}:
+            clauses.append("p.media_type = 'video'")
+        elif low in {"motion", "live", "livephoto"}:
+            clauses.append("COALESCE(p.has_motion, 0) = 1")
+        elif low in {"favorite", "favorites", "fav", "starred", "star", "favorit"}:
+            clauses.append("COALESCE(p.is_favorite, 0) = 1")
+        elif low in {"face", "faces", "portrait", "portraits", "wajah"}:
+            clauses.append("p.face_count > 0")
+        else:
+            remaining_tokens.append(low)
+
+    for tok in remaining_tokens:
+        needle = f"%{tok}%"
+        clauses.append(
+            """(
+                LOWER(p.path) LIKE ?
+                OR EXISTS (
+                    SELECT 1 FROM faces fq
+                    JOIN clusters cq ON cq.cluster_id = fq.cluster_id
+                    WHERE fq.photo_id = p.id AND COALESCE(cq.ignored, 0) = 0 AND LOWER(cq.label) LIKE ?
+                )
+            )"""
+        )
+        params.extend([needle, needle])
+
+    return clauses, params
+
+
 def _row_to_photo_item(conn, r) -> dict:
+    ts = r["ts"]
     return {
         "photo_id": r["id"],
         "path": r["path"],
@@ -147,12 +304,15 @@ def _row_to_photo_item(conn, r) -> dict:
         "filename": Path(r["path"]).name,
         "width": r["width"] or 4,
         "height": r["height"] or 3,
-        "mtime": r["ts"] or 0,
-        "date_group": _format_date_group(r["ts"]),
+        "mtime": ts or 0,
+        "date_group": _format_date_group(ts),
+        "day_group": _format_day_group(ts),
+        "year_group": _format_year_group(ts),
         "face_count": r["face_count"] or 0,
         "media_type": r["media_type"] or "image",
         "has_motion": bool(r["has_motion"]),
         "duration": float(r["duration"] or 0.0),
+        "is_favorite": bool(r["is_favorite"]) if "is_favorite" in r.keys() else False,
         "labels": _photo_labels(conn, r["id"]),
         "preview_url": f"/api/photo/{r['id']}",
     }
@@ -162,11 +322,15 @@ def _row_to_photo_item(conn, r) -> dict:
 def get_stats() -> dict:
     conn = get_conn(DEFAULT_DB_PATH)
     init_db(conn)
-    photos = conn.execute("SELECT COUNT(*) FROM photos WHERE status = 'ok'").fetchone()[0]
-    photos_with_faces = conn.execute("SELECT COUNT(*) FROM photos WHERE status = 'ok' AND face_count > 0").fetchone()[0]
-    videos = conn.execute("SELECT COUNT(*) FROM photos WHERE status = 'ok' AND media_type = 'video'").fetchone()[0]
-    motion_photos = conn.execute("SELECT COUNT(*) FROM photos WHERE status = 'ok' AND COALESCE(has_motion, 0) = 1").fetchone()[0]
-    faces = conn.execute("SELECT COUNT(*) FROM faces").fetchone()[0]
+    photos = conn.execute("SELECT COUNT(*) FROM photos WHERE status = 'ok' AND deleted_at IS NULL").fetchone()[0]
+    photos_with_faces = conn.execute("SELECT COUNT(*) FROM photos WHERE status = 'ok' AND deleted_at IS NULL AND face_count > 0").fetchone()[0]
+    videos = conn.execute("SELECT COUNT(*) FROM photos WHERE status = 'ok' AND deleted_at IS NULL AND media_type = 'video'").fetchone()[0]
+    motion_photos = conn.execute("SELECT COUNT(*) FROM photos WHERE status = 'ok' AND deleted_at IS NULL AND COALESCE(has_motion, 0) = 1").fetchone()[0]
+    favorites = conn.execute("SELECT COUNT(*) FROM photos WHERE status = 'ok' AND deleted_at IS NULL AND COALESCE(is_favorite, 0) = 1").fetchone()[0]
+    trashed = conn.execute("SELECT COUNT(*) FROM photos WHERE deleted_at IS NOT NULL").fetchone()[0]
+    faces = conn.execute(
+        "SELECT COUNT(*) FROM faces f JOIN photos p ON p.id = f.photo_id WHERE p.deleted_at IS NULL"
+    ).fetchone()[0]
     clusters = conn.execute(
         "SELECT COUNT(*) FROM clusters WHERE cluster_id != -1 AND COALESCE(ignored, 0) = 0"
     ).fetchone()[0]
@@ -182,6 +346,8 @@ def get_stats() -> dict:
         "photos_with_faces": photos_with_faces,
         "videos": videos,
         "motion_photos": motion_photos,
+        "favorites": favorites,
+        "trashed": trashed,
         "faces": faces,
         "clusters": clusters,
         "labeled_clusters": labeled,
@@ -207,7 +373,7 @@ def list_clusters(include_ignored: bool = False) -> list[dict]:
                 SELECT f.id AS face_id, f.thumb_path, f.photo_id, p.path
                 FROM faces f
                 JOIN photos p ON p.id = f.photo_id
-                WHERE f.cluster_id = ? AND f.thumb_path IS NOT NULL
+                WHERE f.cluster_id = ? AND f.thumb_path IS NOT NULL AND p.deleted_at IS NULL
                 ORDER BY (CASE WHEN f.id = ? THEN 1 ELSE 0 END) DESC, f.det_score DESC
                 LIMIT 6
                 """,
@@ -254,7 +420,7 @@ def cluster_detail(cluster_id: int) -> dict:
             SELECT f.id, f.photo_id, f.thumb_path, f.det_score, p.path
             FROM faces f
             JOIN photos p ON p.id = f.photo_id
-            WHERE f.cluster_id = ?
+            WHERE f.cluster_id = ? AND p.deleted_at IS NULL
             ORDER BY f.det_score DESC
             """,
             (cluster_id,),
@@ -267,10 +433,11 @@ def cluster_detail(cluster_id: int) -> dict:
             """
             SELECT DISTINCT p.id, p.path, p.width, p.height, COALESCE(p.taken_at, p.mtime) AS ts,
                             p.face_count, COALESCE(p.media_type, 'image') AS media_type,
-                            COALESCE(p.has_motion, 0) AS has_motion, COALESCE(p.duration, 0) AS duration
+                            COALESCE(p.has_motion, 0) AS has_motion, COALESCE(p.duration, 0) AS duration,
+                            COALESCE(p.is_favorite, 0) AS is_favorite
             FROM photos p
             JOIN faces f ON f.photo_id = p.id
-            WHERE f.cluster_id = ?
+            WHERE f.cluster_id = ? AND p.deleted_at IS NULL
             ORDER BY ts DESC
             """,
             (cluster_id,),
@@ -281,6 +448,7 @@ def cluster_detail(cluster_id: int) -> dict:
         """
         SELECT c2.cluster_id, c2.label, c2.cover_face_id, COUNT(DISTINCT f1.photo_id) AS shared_photos
         FROM faces f1
+        JOIN photos p1 ON p1.id = f1.photo_id AND p1.deleted_at IS NULL
         JOIN faces f2 ON f1.photo_id = f2.photo_id AND f2.cluster_id != f1.cluster_id AND f2.cluster_id != -1
         JOIN clusters c2 ON c2.cluster_id = f2.cluster_id AND COALESCE(c2.ignored, 0) = 0
         WHERE f1.cluster_id = ?
@@ -358,6 +526,7 @@ def update_cluster_label(cluster_id: int, body: LabelUpdate) -> dict:
             )
             _sync_cluster_anchors(conn, target_id, canon_label)
             conn.commit()
+            sync_smart_albums(conn)
             conn.close()
             return {
                 "cluster_id": target_id,
@@ -374,6 +543,8 @@ def update_cluster_label(cluster_id: int, body: LabelUpdate) -> dict:
     cnt = int(conn.execute("SELECT COUNT(*) FROM faces WHERE cluster_id = ?", (cluster_id,)).fetchone()[0])
     _sync_cluster_anchors(conn, cluster_id, clean_label)
     conn.commit()
+    if clean_label:
+        sync_smart_albums(conn)
     conn.close()
     return {
         "cluster_id": cluster_id,
@@ -492,6 +663,8 @@ def merge_clusters(body: MergeRequest) -> dict:
         _sync_cluster_anchors(conn, body.target_id, effective_label)
 
     conn.commit()
+    if effective_label:
+        sync_smart_albums(conn)
     conn.close()
     return {"target_id": body.target_id, "merged_sources": sources, "face_count": new_count}
 
@@ -545,13 +718,13 @@ def get_timeline(
     labels: str = "",
 ) -> dict:
     page = max(1, page)
-    limit = min(150, max(1, limit))
+    limit = min(240, max(1, limit))
     offset = (page - 1) * limit
 
     conn = get_conn(DEFAULT_DB_PATH)
     init_db(conn)
 
-    clauses = ["p.status = 'ok'"]
+    clauses = ["p.status = 'ok'", "p.deleted_at IS NULL"]
     params: list = []
 
     if only_faces or media_filter == "faces":
@@ -560,23 +733,16 @@ def get_timeline(
         clauses.append("COALESCE(p.media_type, 'image') = 'video'")
     elif media_filter == "motion":
         clauses.append("COALESCE(p.has_motion, 0) = 1")
+    elif media_filter == "favorites":
+        clauses.append("COALESCE(p.is_favorite, 0) = 1")
 
     if folder.strip():
         clauses.append("LOWER(p.path) LIKE ?")
         params.append(f"%{folder.strip().lower()}%")
     if q.strip():
-        needle = f"%{q.strip().lower()}%"
-        clauses.append(
-            """(
-                LOWER(p.path) LIKE ?
-                OR EXISTS (
-                    SELECT 1 FROM faces fq
-                    JOIN clusters cq ON cq.cluster_id = fq.cluster_id
-                    WHERE fq.photo_id = p.id AND COALESCE(cq.ignored, 0) = 0 AND LOWER(cq.label) LIKE ?
-                )
-            )"""
-        )
-        params.extend([needle, needle])
+        smart_clauses, smart_params = _parse_smart_search(q)
+        clauses.extend(smart_clauses)
+        params.extend(smart_params)
 
     requested_labels = [lbl.strip() for lbl in labels.split(",") if lbl.strip()]
     if requested_labels:
@@ -601,7 +767,8 @@ def get_timeline(
         f"""
         SELECT p.id, p.path, p.width, p.height, COALESCE(p.taken_at, p.mtime) AS ts,
                p.face_count, COALESCE(p.media_type, 'image') AS media_type,
-               COALESCE(p.has_motion, 0) AS has_motion, COALESCE(p.duration, 0) AS duration
+               COALESCE(p.has_motion, 0) AS has_motion, COALESCE(p.duration, 0) AS duration,
+               COALESCE(p.is_favorite, 0) AS is_favorite
         FROM photos p
         WHERE {where_sql}
         ORDER BY ts DESC, p.id DESC
@@ -700,26 +867,46 @@ def get_photo_faces(photo_id: int) -> dict:
 @app.get("/api/photo/{photo_id}")
 def get_photo_preview(photo_id: int, max_dim: int = Query(1600, ge=128, le=2400)):
     conn = get_conn(DEFAULT_DB_PATH)
-    row = conn.execute("SELECT path, COALESCE(media_type, 'image') AS media_type FROM photos WHERE id = ?", (photo_id,)).fetchone()
-    conn.close()
+    row = conn.execute(
+        "SELECT path, trash_path, deleted_at, width, height, COALESCE(media_type, 'image') AS media_type FROM photos WHERE id = ?",
+        (photo_id,),
+    ).fetchone()
     if not row:
+        conn.close()
         raise HTTPException(status_code=404, detail="Photo not found")
 
-    media_path = Path(row["path"])
+    active_path = row["trash_path"] if (row["deleted_at"] and row["trash_path"]) else row["path"]
+    media_path = Path(active_path)
     if not media_path.exists():
+        conn.close()
         raise HTTPException(status_code=404, detail="Source file missing on disk")
 
     if row["media_type"] == "video":
         poster_path = DEFAULT_THUMBS_DIR / f"vid_{photo_id}.jpg"
-        if not poster_path.exists():
-            make_video_poster(media_path, poster_path)
+        needs_poster = not poster_path.exists()
+        if not needs_poster and (row["width"] or 0) > 0 and (row["height"] or 0) > 0:
+            try:
+                with Image.open(poster_path) as pimg:
+                    pw, ph = pimg.size
+                if (int(row["width"]) > int(row["height"])) != (pw > ph):
+                    needs_poster = True
+            except Exception:
+                needs_poster = True
+        if needs_poster:
+            w, h, dur = make_video_poster(media_path, poster_path)
+            conn.execute(
+                "UPDATE photos SET width = ?, height = ?, duration = ? WHERE id = ?",
+                (w, h, dur, photo_id),
+            )
+            conn.commit()
         source_img_path = poster_path
     else:
         source_img_path = media_path
+    conn.close()
 
     safe_stem = "".join(
         c if c.isalnum() or c in ("-", "_", " ", ".") else "_"
-        for c in media_path.stem
+        for c in Path(row["path"]).stem
     ).strip() or f"photo_{photo_id}"
 
     with Image.open(source_img_path) as img:
@@ -741,12 +928,13 @@ def get_photo_preview(photo_id: int, max_dim: int = Query(1600, ge=128, le=2400)
 @app.get("/api/video/{photo_id}")
 def stream_video(photo_id: int, request: Request):
     conn = get_conn(DEFAULT_DB_PATH)
-    row = conn.execute("SELECT path FROM photos WHERE id = ?", (photo_id,)).fetchone()
+    row = conn.execute("SELECT path, trash_path, deleted_at FROM photos WHERE id = ?", (photo_id,)).fetchone()
     conn.close()
     if not row:
         raise HTTPException(status_code=404, detail="Video not found")
 
-    video_path = Path(row["path"])
+    active_path = row["trash_path"] if (row["deleted_at"] and row["trash_path"]) else row["path"]
+    video_path = Path(active_path)
     if not video_path.exists():
         raise HTTPException(status_code=404, detail="Video missing on disk")
 
@@ -763,12 +951,13 @@ def stream_video(photo_id: int, request: Request):
 @app.get("/api/photo/{photo_id}/motion")
 def stream_motion_photo(photo_id: int, request: Request):
     conn = get_conn(DEFAULT_DB_PATH)
-    row = conn.execute("SELECT path FROM photos WHERE id = ?", (photo_id,)).fetchone()
+    row = conn.execute("SELECT path, trash_path, deleted_at FROM photos WHERE id = ?", (photo_id,)).fetchone()
     conn.close()
     if not row:
         raise HTTPException(status_code=404, detail="Photo not found")
 
-    photo_path = Path(row["path"])
+    active_path = row["trash_path"] if (row["deleted_at"] and row["trash_path"]) else row["path"]
+    photo_path = Path(active_path)
     slice_info = find_motion_mp4_slice(photo_path)
     if slice_info is None:
         raise HTTPException(status_code=404, detail="Not a Motion Photo")
@@ -823,7 +1012,7 @@ def reveal_photo_in_explorer(photo_id: int) -> dict:
 def list_folders() -> list[dict]:
     conn = get_conn(DEFAULT_DB_PATH)
     init_db(conn)
-    rows = conn.execute("SELECT id, path, face_count FROM photos WHERE status = 'ok'").fetchall()
+    rows = conn.execute("SELECT id, path, face_count FROM photos WHERE status = 'ok' AND deleted_at IS NULL").fetchall()
     conn.close()
 
     buckets: dict[str, dict] = {}
@@ -851,9 +1040,10 @@ def list_labels() -> list[dict]:
     rows = conn.execute(
         """
         SELECT TRIM(c.label) AS label, SUM(c.face_count) AS face_count,
-               COUNT(DISTINCT f.photo_id) AS photo_count
+               COUNT(DISTINCT p.id) AS photo_count
         FROM clusters c
         LEFT JOIN faces f ON f.cluster_id = c.cluster_id
+        LEFT JOIN photos p ON p.id = f.photo_id AND p.deleted_at IS NULL
         WHERE c.cluster_id != -1 AND COALESCE(c.ignored, 0) = 0 AND c.label IS NOT NULL AND TRIM(c.label) != ''
         GROUP BY TRIM(c.label)
         ORDER BY face_count DESC
@@ -893,6 +1083,10 @@ def api_recluster(eps: float = 0.92, min_samples: int = 3, min_score: float = 0.
         eps=eps,
         min_score=min_score,
     )
+    conn = get_conn(DEFAULT_DB_PATH)
+    init_db(conn)
+    sync_smart_albums(conn)
+    conn.close()
     return get_stats()
 
 
@@ -906,7 +1100,7 @@ def export_json() -> JSONResponse:
         FROM photos p
         JOIN faces f ON f.photo_id = p.id
         JOIN clusters c ON c.cluster_id = f.cluster_id
-        WHERE COALESCE(c.ignored, 0) = 0 AND c.label IS NOT NULL AND TRIM(c.label) != ''
+        WHERE p.deleted_at IS NULL AND COALESCE(c.ignored, 0) = 0 AND c.label IS NOT NULL AND TRIM(c.label) != ''
         ORDER BY p.path, label
         """
     ).fetchall()

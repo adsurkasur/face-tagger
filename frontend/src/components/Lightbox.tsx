@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { api } from "../api";
 import type { PhotoFacesResponse, PhotoItem, ToastTone } from "../types";
 import { Icon } from "./Icon";
+import { NameInput } from "./NameInput";
 
 interface LightboxProps {
   items: PhotoItem[];
@@ -20,6 +21,8 @@ interface LightboxProps {
     durationMs?: number
   ) => void;
   onDataChanged: () => void;
+  onToggleFavorite?: (item: PhotoItem) => void;
+  onMoveToTrash?: (item: PhotoItem) => void;
 }
 
 const SLIDE_VARIANTS = {
@@ -51,6 +54,8 @@ export function Lightbox({
   onNotify,
   onResolveToast,
   onDataChanged,
+  onToggleFavorite,
+  onMoveToTrash,
 }: LightboxProps) {
   const item = items[index];
   const [meta, setMeta] = useState<PhotoFacesResponse | null>(null);
@@ -270,16 +275,17 @@ export function Lightbox({
     }
   }
 
-  async function saveInlineLabel(clusterId: number) {
+  async function saveInlineLabel(clusterId: number, overrideLabel?: string) {
     if (savingLabel) return;
     if (clusterId === -1) {
       onNotify("Unclustered face — open People or re-cluster after naming others", "info");
       return;
     }
+    const nextLabel = overrideLabel !== undefined ? overrideLabel : labelDraft;
     setSavingLabel(true);
     const tid = onNotify("Saving name...", "loading");
     try {
-      const res = await api.setClusterLabel(clusterId, labelDraft, true);
+      const res = await api.setClusterLabel(clusterId, nextLabel, true);
       if (res.merged) {
         onResolveToast(
           tid,
@@ -457,6 +463,34 @@ export function Lightbox({
             {zoom > 1 && <span>{zoom.toFixed(1)}x</span>}
           </button>
 
+          {onToggleFavorite && (
+            <button
+              type="button"
+              onClick={() => onToggleFavorite(item)}
+              className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors"
+              style={{
+                backgroundColor: item.is_favorite
+                  ? "rgba(251, 191, 36, 0.22)"
+                  : "rgba(255,255,255,0.12)",
+                color: item.is_favorite ? "#fcd34d" : "#fff",
+              }}
+              title={item.is_favorite ? "Remove from Favorites" : "Add to Favorites"}
+            >
+              <Icon name="star" size={20} filled={Boolean(item.is_favorite)} />
+            </button>
+          )}
+
+          {onMoveToTrash && (
+            <button
+              type="button"
+              onClick={() => onMoveToTrash(item)}
+              className="w-9 h-9 rounded-full flex items-center justify-center bg-white/12 hover:bg-red-500/75 cursor-pointer transition-colors"
+              title="Move to Trash"
+            >
+              <Icon name="delete" size={20} />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setShowInfo((v) => !v)}
@@ -549,7 +583,7 @@ export function Lightbox({
                   <div className="relative overflow-hidden rounded-xl shadow-2xl bg-black flex items-center justify-center">
                     {!videoReady && (
                       <img
-                        src={`${item.preview_url}?max_dim=480`}
+                        src={`${item.preview_url}?max_dim=480&v=${item.width}x${item.height}`}
                         alt=""
                         aria-hidden
                         draggable={false}
@@ -589,36 +623,36 @@ export function Lightbox({
                 ) : (
                   <div
                     className="relative overflow-hidden rounded-lg shadow-2xl"
-                    style={{
-                      aspectRatio:
-                        item.width > 0 && item.height > 0
-                          ? `${item.width} / ${item.height}`
-                          : undefined,
-                      minWidth:
-                        item.width > 0 && item.height > 0
-                          ? `min(86vw, calc(80vh * ${(item.width / item.height).toFixed(4)}))`
-                          : undefined,
-                      backgroundColor: "rgba(255,255,255,0.04)",
-                    }}
+                    style={
+                      !hiResReady && item.width > 0 && item.height > 0
+                        ? {
+                            aspectRatio: `${item.width} / ${item.height}`,
+                            minWidth: `min(86vw, calc(80vh * ${(item.width / item.height).toFixed(4)}))`,
+                            backgroundColor: "rgba(255,255,255,0.04)",
+                          }
+                        : undefined
+                    }
                   >
-                    {/* Cached 480px blurred preview provides immediate dimensional frame */}
-                    <img
-                      src={`${item.preview_url}?max_dim=480`}
-                      alt=""
-                      aria-hidden
-                      draggable={false}
-                      className="block max-h-[80vh] max-w-[86vw] w-full h-full object-contain pointer-events-none transition-[filter,transform,opacity] duration-300 ease-[cubic-bezier(0.2,0,0,1)]"
-                      style={{
-                        filter: hiResReady ? "blur(0px)" : "blur(14px)",
-                        transform: hiResReady ? "scale(1)" : "scale(1.03)",
-                        opacity: hiResReady ? 0 : 0.92,
-                      }}
-                    />
+                    {/* Cached 480px blurred preview provides immediate dimensional frame until hi-res decodes */}
+                    {!hiResReady && (
+                      <img
+                        src={`${item.preview_url}?max_dim=480&v=${item.width}x${item.height}`}
+                        alt=""
+                        aria-hidden
+                        draggable={false}
+                        className="block max-h-[80vh] max-w-[86vw] w-full h-full object-cover pointer-events-none transition-[filter,transform,opacity] duration-300 ease-[cubic-bezier(0.2,0,0,1)]"
+                        style={{
+                          filter: "blur(14px)",
+                          transform: "scale(1.03)",
+                          opacity: 0.92,
+                        }}
+                      />
+                    )}
 
-                    {/* Decode-gated 1600px sharp image cross-fades cleanly over blur */}
+                    {/* Decode-gated 1600px sharp image shrink-wraps cleanly with zero letterbox bars */}
                     <img
                       ref={hiResImgRef}
-                      src={`${item.preview_url}?max_dim=1600`}
+                      src={`${item.preview_url}?max_dim=1600&v=${item.width}x${item.height}`}
                       alt={item.filename}
                       draggable={false}
                       decoding="async"
@@ -636,7 +670,9 @@ export function Lightbox({
                         }
                       }}
                       onError={() => setHiResReady(true)}
-                      className="absolute inset-0 w-full h-full object-contain select-auto pointer-events-auto transition-opacity duration-300 ease-[cubic-bezier(0.2,0,0,1)]"
+                      className={`${
+                        hiResReady ? "relative block max-h-[80vh] max-w-[86vw] w-auto h-auto" : "absolute inset-0 w-full h-full object-cover"
+                      } select-auto pointer-events-auto transition-opacity duration-300 ease-[cubic-bezier(0.2,0,0,1)]`}
                       style={{ opacity: hiResReady ? 1 : 0 }}
                     />
 
@@ -769,27 +805,20 @@ export function Lightbox({
                   border: "1px solid var(--md-outline-variant)",
                 }}
               >
-                <datalist id="lb-existing-names">
-                  {existingNames.map((nm) => (
-                    <option key={nm} value={nm} />
-                  ))}
-                </datalist>
                 <Icon name="label" size={18} className="shrink-0" />
                 <span className="text-xs font-semibold shrink-0">#{editingClusterId}:</span>
-                <input
-                  type="text"
-                  list="lb-existing-names"
+                <NameInput
+                  compact
                   autoFocus
                   disabled={savingLabel}
                   value={labelDraft}
-                  onChange={(e) => setLabelDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") saveInlineLabel(editingClusterId);
-                    if (e.key === "Escape") setEditingClusterId(null);
-                  }}
+                  onChange={setLabelDraft}
+                  existingNames={existingNames}
                   placeholder="Enter name..."
-                  className="bg-transparent border-b outline-none text-sm px-1 min-w-0 flex-1"
-                  style={{ borderColor: "var(--md-primary)" }}
+                  className="flex-1 min-w-0"
+                  inputClassName="bg-transparent border-b border-[var(--md-primary)] text-sm px-1 py-0.5"
+                  onSubmit={(val) => saveInlineLabel(editingClusterId, val)}
+                  onCancel={() => setEditingClusterId(null)}
                 />
                 <button
                   type="button"

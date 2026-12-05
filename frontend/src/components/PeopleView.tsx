@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { ClusterItem, ToastTone } from "../types";
 import { Icon } from "./Icon";
+import { NameInput } from "./NameInput";
 
 interface PeopleViewProps {
   clusters: ClusterItem[];
@@ -13,6 +14,7 @@ interface PeopleViewProps {
   onToggleIgnore: (clusterId: number) => Promise<void>;
   onMergeByName: () => Promise<void>;
   onNotify: (msg: string, tone?: ToastTone, durationMs?: number) => number;
+  onSelectionCountChange?: (count: number) => void;
 }
 
 export function PeopleView({
@@ -25,9 +27,14 @@ export function PeopleView({
   onToggleIgnore,
   onMergeByName,
   onNotify,
+  onSelectionCountChange,
 }: PeopleViewProps) {
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+
+  useEffect(() => {
+    onSelectionCountChange?.(selectMode ? selectedIds.length : 0);
+  }, [selectMode, selectedIds.length, onSelectionCountChange]);
   const [merging, setMerging] = useState(false);
   const [editingCid, setEditingCid] = useState<number | null>(null);
   const [draftName, setDraftName] = useState("");
@@ -69,8 +76,8 @@ export function PeopleView({
     setDraftName(c.label?.trim() || "");
   }
 
-  async function commitInlineEdit(c: ClusterItem) {
-    const clean = draftName.trim();
+  async function commitInlineEdit(c: ClusterItem, overrideName?: string) {
+    const clean = (overrideName !== undefined ? overrideName : draftName).trim();
     const prev = c.label?.trim() || "";
     if (clean === prev) {
       setEditingCid(null);
@@ -211,26 +218,18 @@ export function PeopleView({
                   boxShadow: "0 0 0 2px var(--md-primary)",
                 }}
               >
-                <input
-                  type="text"
-                  list="people-existing-names"
+                <NameInput
+                  compact
                   autoFocus
                   disabled={isSaving}
                   value={draftName}
-                  onChange={(e) => setDraftName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape") {
-                      setEditingCid(null);
-                    }
-                  }}
-                  onBlur={() => {
-                    if (!isSaving && draftName.trim() === (c.label?.trim() || "")) {
-                      setEditingCid(null);
-                    }
-                  }}
+                  onChange={setDraftName}
+                  existingNames={existingNames}
                   placeholder="Name..."
-                  className="bg-transparent outline-none text-xs font-medium min-w-0 flex-1"
-                  style={{ color: "var(--md-on-surface)" }}
+                  className="flex-1 min-w-0"
+                  inputClassName="bg-transparent text-xs font-medium text-[var(--md-on-surface)]"
+                  onSubmit={(val) => commitInlineEdit(c, val)}
+                  onCancel={() => setEditingCid(null)}
                 />
                 <button
                   type="submit"
@@ -285,12 +284,6 @@ export function PeopleView({
 
   return (
     <div className="px-4 md:px-8 pb-28 md:pb-16">
-      <datalist id="people-existing-names">
-        {existingNames.map((nm) => (
-          <option key={nm} value={nm} />
-        ))}
-      </datalist>
-
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">People</h1>

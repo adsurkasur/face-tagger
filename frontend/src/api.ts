@@ -1,13 +1,22 @@
 import type {
+  AlbumDetail,
+  AlbumSummary,
+  AppSettings,
+  BrowseResult,
   ClusterDetail,
   ClusterItem,
+  FileOpBatch,
   FolderItem,
   LabelSummary,
   MediaFilter,
+  OrganizeExecuteResult,
+  OrganizeMode,
+  OrganizePreview,
   PhotoFacesResponse,
   Stats,
   SystemInfo,
   TimelineResponse,
+  TrashResponse,
 } from "./types";
 
 async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
@@ -111,4 +120,159 @@ export const api = {
   folders: () => jsonFetch<FolderItem[]>("/api/folders"),
   labels: () => jsonFetch<LabelSummary[]>("/api/labels"),
   recluster: () => jsonFetch<Stats>("/api/recluster", { method: "POST" }),
+
+  // v1.1.0 Settings, Favorites, Albums, Physical Folder Ops, & Trash
+  settings: () => jsonFetch<AppSettings>("/api/settings"),
+  saveSettings: (writeModeEnabled: boolean, allowedRoots: string[]) =>
+    jsonFetch<AppSettings>("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        write_mode_enabled: writeModeEnabled,
+        allowed_roots: allowedRoots,
+      }),
+    }),
+  browseDirs: (path?: string) => {
+    const q = path ? `?path=${encodeURIComponent(path)}` : "";
+    return jsonFetch<BrowseResult>(`/api/fs/browse${q}`);
+  },
+  mkdir: (parent: string, name: string) =>
+    jsonFetch<{ name: string; path: string }>("/api/fs/mkdir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ parent, name }),
+    }),
+  setFavorite: (photoIds: number[], favorite: boolean) =>
+    jsonFetch<{ updated: number; favorite: boolean }>("/api/photos/favorite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ photo_ids: photoIds, favorite }),
+    }),
+  albums: () => jsonFetch<AlbumSummary[]>("/api/albums"),
+  createAlbum: (params: {
+    name: string;
+    description?: string;
+    kind: "soft" | "smart_person";
+    include_labels?: string[];
+    match?: "any" | "all";
+    photo_ids?: number[];
+  }) =>
+    jsonFetch<{
+      id: number;
+      name: string;
+      kind: string;
+      item_count: number;
+      synced_added: number;
+    }>("/api/albums", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: params.name,
+        description: params.description ?? "",
+        kind: params.kind,
+        include_labels: params.include_labels ?? [],
+        match: params.match ?? "any",
+        photo_ids: params.photo_ids ?? [],
+      }),
+    }),
+  albumDetail: (albumId: number) => jsonFetch<AlbumDetail>(`/api/albums/${albumId}`),
+  updateAlbum: (
+    albumId: number,
+    patch: {
+      name?: string;
+      description?: string;
+      cover_photo_id?: number;
+      include_labels?: string[];
+      match?: "any" | "all";
+    }
+  ) =>
+    jsonFetch<{ id: number; status: string }>(`/api/albums/${albumId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    }),
+  deleteAlbum: (albumId: number) =>
+    jsonFetch<{ id: number; deleted: boolean }>(`/api/albums/${albumId}`, {
+      method: "DELETE",
+    }),
+  updateAlbumItems: (
+    albumId: number,
+    photoIds: number[],
+    action: "add" | "remove" = "add"
+  ) =>
+    jsonFetch<{ album_id: number; changed: number; item_count: number }>(
+      `/api/albums/${albumId}/items`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ photo_ids: photoIds, action }),
+      }
+    ),
+  syncAlbum: (albumId: number) =>
+    jsonFetch<{ album_id: number; added: number; item_count: number }>(
+      `/api/albums/${albumId}/sync`,
+      { method: "POST" }
+    ),
+  previewOrganize: (photoIds: number[], targetFolder: string, mode: OrganizeMode) =>
+    jsonFetch<OrganizePreview>("/api/ops/organize/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        photo_ids: photoIds,
+        target_folder: targetFolder,
+        mode,
+      }),
+    }),
+  executeOrganize: (photoIds: number[], targetFolder: string, mode: OrganizeMode) =>
+    jsonFetch<OrganizeExecuteResult>("/api/ops/organize/execute", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        photo_ids: photoIds,
+        target_folder: targetFolder,
+        mode,
+      }),
+    }),
+  opsHistory: () => jsonFetch<FileOpBatch[]>("/api/ops/history"),
+  undoBatch: (batchId: string) =>
+    jsonFetch<{ batch_id: string; reverted_count: number; errors: string[] }>(
+      `/api/ops/undo/${batchId}`,
+      { method: "POST" }
+    ),
+  trash: () => jsonFetch<TrashResponse>("/api/trash"),
+  moveToTrash: (photoIds: number[]) =>
+    jsonFetch<{
+      batch_id: string;
+      moved: number;
+      staged_physical: number;
+      soft_hidden: number;
+      errors: string[];
+    }>("/api/trash/move", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ photo_ids: photoIds }),
+    }),
+  restoreFromTrash: (photoIds: number[]) =>
+    jsonFetch<{ restored: number; errors: string[] }>("/api/trash/restore", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ photo_ids: photoIds }),
+    }),
+  emptyTrash: (photoIds?: number[], permanentBypass = false) =>
+    jsonFetch<{
+      emptied_count: number;
+      recycle_bin_count: number;
+      permanent_count: number;
+      index_only_count: number;
+      freed_bytes: number;
+      os_trash_name: string;
+      errors: string[];
+    }>("/api/trash/empty", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        photo_ids: photoIds ?? null,
+        permanent_bypass: permanentBypass,
+      }),
+    }),
 };

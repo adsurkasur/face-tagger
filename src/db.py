@@ -70,9 +70,48 @@ def init_db(conn: sqlite3.Connection) -> None:
             updated_at TEXT
         );
 
+        CREATE TABLE IF NOT EXISTS app_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS albums (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            description TEXT DEFAULT '',
+            kind TEXT NOT NULL DEFAULT 'soft',
+            target_folder TEXT,
+            rule_json TEXT,
+            cover_photo_id INTEGER,
+            created_at TEXT,
+            updated_at TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS album_items (
+            album_id INTEGER NOT NULL REFERENCES albums(id) ON DELETE CASCADE,
+            photo_id INTEGER NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+            added_at TEXT,
+            PRIMARY KEY (album_id, photo_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS file_operations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_id TEXT NOT NULL,
+            op_type TEXT NOT NULL,
+            photo_id INTEGER,
+            src_path TEXT NOT NULL,
+            dst_path TEXT,
+            sidecar_src TEXT,
+            sidecar_dst TEXT,
+            reverted INTEGER DEFAULT 0,
+            created_at TEXT
+        );
+
         CREATE INDEX IF NOT EXISTS idx_faces_photo_id ON faces(photo_id);
         CREATE INDEX IF NOT EXISTS idx_faces_cluster_id ON faces(cluster_id);
         CREATE INDEX IF NOT EXISTS idx_labeled_anchors_label ON labeled_anchors(label);
+        CREATE INDEX IF NOT EXISTS idx_album_items_photo ON album_items(photo_id);
+        CREATE INDEX IF NOT EXISTS idx_file_ops_batch ON file_operations(batch_id);
         """
     )
 
@@ -85,6 +124,17 @@ def init_db(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE photos ADD COLUMN has_motion INTEGER DEFAULT 0")
     if "duration" not in photo_cols:
         conn.execute("ALTER TABLE photos ADD COLUMN duration REAL DEFAULT 0")
+    if "is_favorite" not in photo_cols:
+        conn.execute("ALTER TABLE photos ADD COLUMN is_favorite INTEGER DEFAULT 0")
+    if "deleted_at" not in photo_cols:
+        conn.execute("ALTER TABLE photos ADD COLUMN deleted_at TEXT")
+    if "original_path" not in photo_cols:
+        conn.execute("ALTER TABLE photos ADD COLUMN original_path TEXT")
+    if "trash_path" not in photo_cols:
+        conn.execute("ALTER TABLE photos ADD COLUMN trash_path TEXT")
+
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_photos_deleted_at ON photos(deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_photos_favorite ON photos(is_favorite)")
 
     cluster_cols = {r["name"] for r in conn.execute("PRAGMA table_info(clusters)").fetchall()}
     if "ignored" not in cluster_cols:

@@ -261,13 +261,12 @@ html.theme-transitioning *::after {
   animation: ft-shimmer 1.5s ease-in-out infinite;
 }
 
-/* Responsive Material You natural-aspect gallery tiles (prevents photo/video cropping) */
+/* Responsive Material You natural-aspect gallery tiles (zero-letterbox, GPU-smooth hover) */
 .ft-tile {
   --row-h: 152px;
   flex: 0 0 auto;
-  height: var(--row-h);
-  width: calc(var(--row-h) * var(--tile-ratio, 1.33));
-  max-width: 100%;
+  width: min(100%, calc(var(--row-h) * var(--tile-ratio, 1.33)));
+  aspect-ratio: var(--tile-ratio, 1.33);
 }
 
 @media (min-width: 640px) {
@@ -280,6 +279,58 @@ html.theme-transitioning *::after {
   .ft-tile {
     --row-h: 210px;
   }
+}
+
+/* Google Photos-style Day / Month / Year zoom densities */
+.ft-zoom-day .ft-tile {
+  --row-h: 200px;
+}
+
+@media (min-width: 640px) {
+  .ft-zoom-day .ft-tile {
+    --row-h: 245px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .ft-zoom-day .ft-tile {
+    --row-h: 285px;
+  }
+}
+
+.ft-zoom-year .ft-tile {
+  --row-h: 96px;
+}
+
+@media (min-width: 640px) {
+  .ft-zoom-year .ft-tile {
+    --row-h: 118px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .ft-zoom-year .ft-tile {
+    --row-h: 136px;
+  }
+}
+
+.ft-tile-img {
+  opacity: 0;
+  transform: scale(1.03);
+  transform-origin: center center;
+  will-change: transform, opacity;
+  transition:
+    opacity 280ms cubic-bezier(0.2, 0, 0, 1),
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ft-tile-img.ft-tile-ready {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.group:hover .ft-tile-img.ft-tile-ready {
+  transform: scale(1.045);
 }
 
 @media (prefers-reduced-motion: reduce) {

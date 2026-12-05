@@ -94,6 +94,17 @@ def detect_motion_photo(path: Path) -> bool:
     return find_motion_mp4_slice(path) is not None
 
 
+def _rotate_frame_by_meta(frame, auto_oriented: bool, rotation: int):
+    """Apply container rotation metadata when OpenCV did not auto-rotate."""
+    if not auto_oriented and rotation in (90, 180, 270):
+        if rotation == 90:
+            return cv2.rotate(frame, cv2.ROTATE_90_CLOCKWISE)
+        if rotation == 180:
+            return cv2.rotate(frame, cv2.ROTATE_180)
+        return cv2.rotate(frame, cv2.ROTATE_90_COUNTERCLOCKWISE)
+    return frame
+
+
 def make_video_poster(video_path: Path, out_path: Path, max_dim: int = 800) -> tuple[int, int, float]:
     """Extract an orientation-corrected poster JPEG frame and true visual (width, height, duration_sec)."""
     cap = cv2.VideoCapture(str(video_path))
@@ -118,13 +129,7 @@ def make_video_poster(video_path: Path, out_path: Path, max_dim: int = 800) -> t
         if not ok or frame is None:
             raise RuntimeError(f"Could not read frame from video: {video_path}")
 
-        if not auto_oriented and rotation in (90, 180, 270):
-            if rotation == 90:
-                frame = cv2.rotate(frame, cv2.ROTATE_90_CLOCKWISE)
-            elif rotation == 180:
-                frame = cv2.rotate(frame, cv2.ROTATE_180)
-            else:
-                frame = cv2.rotate(frame, cv2.ROTATE_90_COUNTERCLOCKWISE)
+        frame = _rotate_frame_by_meta(frame, auto_oriented, rotation)
 
         # Always take visual display dimensions after orientation correction
         height, width = frame.shape[:2]
@@ -137,6 +142,56 @@ def make_video_poster(video_path: Path, out_path: Path, max_dim: int = 800) -> t
         return int(width), int(height), duration
     finally:
         cap.release()
+
+
+def extract_video_frames(
+    video_path: Path,
+    max_frames: int = 6,
+    max_dim: int = 1280,
+) -> list[Image.Image]:
+    """Sample evenly spaced orientation-corrected RGB frames across a video for face analysis."""
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        return []
+
+    frames: list[Image.Image] = []
+    try:
+        frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        auto_oriented = bool(cap.get(cv2.CAP_PROP_ORIENTATION_AUTO))
+        rotation = int(round(cap.get(cv2.CAP_PROP_ORIENTATION_META) or 0)) % 360
+
+        if frame_count <= 1:
+            indices = [0]
+        else:
+            count = min(max_frames, max(1, frame_count))
+            if count == 1:
+                indices = [min(frame_count - 1, max(0, int(frame_count * 0.1)))]
+            else:
+                start_f = int(frame_count * 0.08)
+                end_f = max(start_f, int(frame_count * 0.92))
+                step = (end_f - start_f) / float(count - 1) if end_f > start_f else 0.0
+                indices = sorted({min(frame_count - 1, int(round(start_f + i * step))) for i in range(count)})
+
+        for fidx in indices:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, fidx)
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                continue
+            frame = _rotate_frame_by_meta(frame, auto_oriented, rotation)
+            rgb = frame[:, :, ::-1]
+            img = Image.fromarray(rgb)
+            longest = max(img.size)
+            if max_dim > 0 and longest > max_dim:
+                scale = max_dim / float(longest)
+                img = img.resize(
+                    (max(1, int(img.size[0] * scale)), max(1, int(img.size[1] * scale))),
+                    Image.Resampling.LANCZOS,
+                )
+            frames.append(img)
+    finally:
+        cap.release()
+
+    return frames
 
 
 def guess_video_mime(path: Path) -> str:

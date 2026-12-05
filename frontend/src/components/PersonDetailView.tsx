@@ -1,17 +1,27 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { api } from "../api";
+import { useGallerySelection } from "../hooks/useGallerySelection";
 import type { ClusterDetail, PhotoItem, ToastTone } from "../types";
+import { BatchActionBar } from "./BatchActionBar";
 import { Icon } from "./Icon";
+import { NameInput } from "./NameInput";
 import { PhotoTile } from "./PhotoTile";
 
 interface PersonDetailViewProps {
   clusterId: number;
   existingNames: string[];
+  lightboxOpen: boolean;
   onBack: () => void;
   onOpenPerson: (cid: number) => void;
   onOpenLightbox: (items: PhotoItem[], idx: number) => void;
   onFilterTogether: (labelA: string, labelB: string) => void;
+  onToggleFavorite: (ids: number[], favorite: boolean) => void;
+  onRequestAddToAlbum: (ids: number[]) => void;
+  onRequestOrganize: (ids: number[]) => void;
+  onRequestTrash: (ids: number[]) => void;
+  onOpenAlbum?: (albumId: number) => void;
+  onSelectionCountChange?: (count: number) => void;
   onNotify: (msg: string, tone?: ToastTone, durationMs?: number) => number;
   onResolveToast: (id: number, msg: string, tone: Exclude<ToastTone, "loading">, durationMs?: number) => void;
   onDataChanged: () => void;
@@ -20,10 +30,17 @@ interface PersonDetailViewProps {
 export function PersonDetailView({
   clusterId,
   existingNames,
+  lightboxOpen,
   onBack,
   onOpenPerson,
   onOpenLightbox,
   onFilterTogether,
+  onToggleFavorite,
+  onRequestAddToAlbum,
+  onRequestOrganize,
+  onRequestTrash,
+  onOpenAlbum,
+  onSelectionCountChange,
   onNotify,
   onResolveToast,
   onDataChanged,
@@ -33,6 +50,25 @@ export function PersonDetailView({
   const [subTab, setSubTab] = useState<"photos" | "faces">("photos");
   const [saving, setSaving] = useState(false);
   const [savedPulse, setSavedPulse] = useState(false);
+  const [creatingSmartAlbum, setCreatingSmartAlbum] = useState(false);
+
+  const photos = detail?.photos ?? [];
+  const selection = useGallerySelection({
+    items: photos,
+    disabled: lightboxOpen || subTab !== "photos",
+    onOpenItem: (idx) => onOpenLightbox(photos, idx),
+    onShortcutFavorite: (ids) => {
+      const sel = photos.filter((p) => ids.includes(p.photo_id));
+      const allFav = sel.length > 0 && sel.every((p) => Boolean(p.is_favorite));
+      onToggleFavorite(ids, !allFav);
+    },
+    onShortcutAlbum: onRequestAddToAlbum,
+    onShortcutTrash: onRequestTrash,
+  });
+
+  useEffect(() => {
+    onSelectionCountChange?.(subTab === "photos" ? selection.selectedCount : 0);
+  }, [subTab, selection.selectedCount, onSelectionCountChange]);
 
   async function refresh() {
     const d = await api.clusterDetail(clusterId);
@@ -44,12 +80,13 @@ export function PersonDetailView({
     refresh().catch(() => onNotify("Failed to load person details", "error"));
   }, [clusterId]);
 
-  async function saveName() {
+  async function saveName(overrideVal?: string) {
     if (saving) return;
+    const nextVal = overrideVal !== undefined ? overrideVal : nameInput;
     setSaving(true);
     const tid = onNotify("Saving name & training prototype...", "loading");
     try {
-      const res = await api.setClusterLabel(clusterId, nameInput, true);
+      const res = await api.setClusterLabel(clusterId, nextVal, true);
       setSavedPulse(true);
       window.setTimeout(() => setSavedPulse(false), 1400);
 
@@ -111,6 +148,31 @@ export function PersonDetailView({
     }
   }
 
+  async function handleCreateSmartAlbum() {
+    const label = detail?.label?.trim();
+    if (!label) {
+      onNotify("Please name this person first before creating a Smart Album", "info");
+      return;
+    }
+    if (creatingSmartAlbum) return;
+    setCreatingSmartAlbum(true);
+    try {
+      const res = await api.createAlbum({
+        name: label,
+        kind: "smart_person",
+        include_labels: [label],
+        match: "any",
+      });
+      onNotify(`Smart Album "${res.name}" ready (${res.item_count} items)`, "success");
+      onDataChanged();
+      onOpenAlbum?.(res.id);
+    } catch {
+      onNotify("Failed to create Smart Album", "error");
+    } finally {
+      setCreatingSmartAlbum(false);
+    }
+  }
+
   if (!detail) {
     return (
       <div className="px-4 md:px-8 py-12 text-sm flex items-center gap-2" style={{ color: "var(--md-on-surface-variant)" }}>
@@ -120,13 +182,12 @@ export function PersonDetailView({
     );
   }
 
+  const selectedItems = photos.filter((p) => selection.selectedSet.has(p.photo_id));
+  const allSelectedFav =
+    selectedItems.length > 0 && selectedItems.every((p) => Boolean(p.is_favorite));
+
   return (
-    <div className="px-4 md:px-8 pb-28 md:pb-16">
-      <datalist id="person-detail-existing-names">
-        {existingNames.map((nm) => (
-          <option key={nm} value={nm} />
-        ))}
-      </datalist>
+    <div className="px-4 md:px-8 pb-32 md:pb-20">
       <button
         type="button"
         onClick={onBack}
@@ -161,29 +222,24 @@ export function PersonDetailView({
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                list="person-detail-existing-names"
+              <NameInput
                 value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") saveName();
-                }}
+                onChange={setNameInput}
+                existingNames={existingNames}
+                disabled={saving}
                 placeholder={`Add name (#${detail.cluster_id})...`}
-                className="text-lg sm:text-xl font-semibold bg-transparent border-b outline-none pb-1 min-w-0 w-full sm:w-auto sm:min-w-[200px]"
-                style={{
-                  borderColor: savedPulse ? "var(--md-primary)" : "var(--md-outline-variant)",
-                  color: "var(--md-on-surface)",
-                }}
+                className="min-w-0 w-full sm:w-auto sm:min-w-[220px]"
+                inputClassName="text-lg sm:text-xl font-semibold bg-transparent border-b pb-1"
+                onSubmit={(val) => saveName(val)}
               />
               <button
                 type="button"
                 disabled={saving}
-                onClick={saveName}
+                onClick={() => saveName()}
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-transform active:scale-95 disabled:opacity-75"
                 style={{
-                  backgroundColor: "var(--md-primary)",
-                  color: "var(--md-on-primary)",
+                  backgroundColor: savedPulse ? "var(--md-tertiary-container)" : "var(--md-primary)",
+                  color: savedPulse ? "var(--md-on-tertiary-container)" : "var(--md-on-primary)",
                 }}
               >
                 <Icon
@@ -200,20 +256,38 @@ export function PersonDetailView({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleToggleIgnore}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium cursor-pointer"
-          style={{
-            backgroundColor: detail.ignored
-              ? "var(--md-error-container)"
-              : "var(--md-surface-high)",
-            color: detail.ignored ? "var(--md-error)" : "var(--md-on-surface-variant)",
-          }}
-        >
-          <Icon name={detail.ignored ? "visibility" : "visibility_off"} size={17} />
-          <span>{detail.ignored ? "Unhide Person" : "Hide Cluster"}</span>
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          {detail.label?.trim() && (
+            <button
+              type="button"
+              disabled={creatingSmartAlbum}
+              onClick={handleCreateSmartAlbum}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold cursor-pointer"
+              style={{
+                backgroundColor: "var(--md-secondary-container)",
+                color: "var(--md-on-secondary-container)",
+              }}
+              title="Create an auto-updating Smart Album for this person"
+            >
+              <Icon name="auto_awesome" size={16} />
+              <span>{creatingSmartAlbum ? "Creating..." : "Smart Album"}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleToggleIgnore}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-medium cursor-pointer"
+            style={{
+              backgroundColor: detail.ignored
+                ? "var(--md-error-container)"
+                : "var(--md-surface-high)",
+              color: detail.ignored ? "var(--md-error)" : "var(--md-on-surface-variant)",
+            }}
+          >
+            <Icon name={detail.ignored ? "visibility" : "visibility_off"} size={17} />
+            <span>{detail.ignored ? "Unhide Person" : "Hide Cluster"}</span>
+          </button>
+        </div>
       </div>
 
       {/* Often Photographed With */}
@@ -301,14 +375,22 @@ export function PersonDetailView({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
-            className="flex flex-wrap gap-2"
+            className={`flex flex-wrap gap-2 ${
+              selection.isPainting ? "cursor-crosshair select-none" : ""
+            }`}
           >
             {detail.photos.map((p, idx) => (
               <PhotoTile
                 key={p.photo_id}
                 item={p}
+                index={idx}
+                selected={selection.selectedSet.has(p.photo_id)}
+                selectionMode={selection.selectionMode}
                 showMetaOverlay
-                onClick={() => onOpenLightbox(detail.photos, idx)}
+                onClick={(e) => selection.handleTileClick(idx, e)}
+                onToggleSelect={(e) => selection.toggleIndex(idx, e.shiftKey)}
+                onPointerDownTile={(e) => selection.handlePointerDownTile(idx, e)}
+                onToggleFavorite={() => onToggleFavorite([p.photo_id], !p.is_favorite)}
               />
             ))}
           </motion.div>
@@ -381,6 +463,20 @@ export function PersonDetailView({
           </motion.div>
         )}
       </AnimatePresence>
+
+      {subTab === "photos" && (
+        <BatchActionBar
+          selectedCount={selection.selectedCount}
+          totalCount={photos.length}
+          allSelectedFavorited={allSelectedFav}
+          onSelectAll={selection.selectAll}
+          onClear={selection.clearSelection}
+          onFavorite={(fav) => onToggleFavorite(selection.selectedIds, fav)}
+          onAddToAlbum={() => onRequestAddToAlbum(selection.selectedIds)}
+          onOrganize={() => onRequestOrganize(selection.selectedIds)}
+          onTrash={() => onRequestTrash(selection.selectedIds)}
+        />
+      )}
     </div>
   );
 }

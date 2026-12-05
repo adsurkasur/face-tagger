@@ -1,6 +1,15 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import type { Stats, SystemInfo, ThemeMode, ThemeSeed } from "../types";
+import { api } from "../api";
+import type {
+  AppSettings,
+  FileOpBatch,
+  Stats,
+  SystemInfo,
+  ThemeMode,
+  ThemeSeed,
+  ToastTone,
+} from "../types";
 import { Icon } from "./Icon";
 
 interface ToolsViewProps {
@@ -11,6 +20,9 @@ interface ToolsViewProps {
   themeMode: ThemeMode;
   onChangeMode: (mode: ThemeMode) => void;
   onRecluster: () => Promise<void>;
+  onUndoBatch: (batchId: string) => Promise<void>;
+  onDataChanged: () => void;
+  onNotify: (msg: string, tone?: ToastTone, durationMs?: number) => number;
 }
 
 const SEEDS: { id: ThemeSeed; name: string; desc: string; swatch: string; container: string }[] = [
@@ -28,8 +40,61 @@ export function ToolsView({
   themeMode,
   onChangeMode,
   onRecluster,
+  onUndoBatch,
+  onDataChanged,
+  onNotify,
 }: ToolsViewProps) {
   const [running, setRunning] = useState(false);
+  const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [history, setHistory] = useState<FileOpBatch[]>([]);
+  const [newRootInput, setNewRootInput] = useState("");
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [undoingId, setUndoingId] = useState<string | null>(null);
+
+  const refreshSafety = useCallback(async () => {
+    try {
+      const [s, h] = await Promise.all([api.settings(), api.opsHistory()]);
+      setSettings(s);
+      setHistory(h);
+    } catch {
+      // Ignore silent failure on background refresh
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshSafety();
+  }, [refreshSafety]);
+
+  async function updateSafetySettings(writeEnabled: boolean, roots: string[]) {
+    if (savingSettings) return;
+    setSavingSettings(true);
+    try {
+      const updated = await api.saveSettings(writeEnabled, roots);
+      setSettings(updated);
+      onNotify(
+        updated.write_mode_enabled
+          ? "Write Mode enabled inside Allowed Library Roots"
+          : "Read-Only Safe Mode enabled",
+        updated.write_mode_enabled ? "info" : "success"
+      );
+      onDataChanged();
+    } catch {
+      onNotify("Failed to update safety settings", "error");
+    } finally {
+      setSavingSettings(false);
+    }
+  }
+
+  async function handleUndo(batchId: string) {
+    if (undoingId) return;
+    setUndoingId(batchId);
+    try {
+      await onUndoBatch(batchId);
+      await refreshSafety();
+    } finally {
+      setUndoingId(null);
+    }
+  }
 
   async function handleRecluster() {
     setRunning(true);
@@ -143,10 +208,10 @@ export function ToolsView({
               { label: "With Faces", value: stats.photos_with_faces, icon: "portrait" },
               { label: "Motion Photos", value: stats.motion_photos, icon: "motion_photos_on" },
               { label: "Videos", value: stats.videos, icon: "movie" },
+              { label: "Favorites", value: stats.favorites ?? 0, icon: "star" },
               { label: "Detected Faces", value: stats.faces, icon: "face" },
-              { label: "Active Clusters", value: stats.clusters, icon: "groups" },
               { label: "Labeled People", value: stats.labeled_clusters, icon: "label" },
-              { label: "Hidden Clusters", value: stats.hidden_clusters, icon: "visibility_off" },
+              { label: "In Trash", value: stats.trashed ?? 0, icon: "delete" },
             ].map((m) => (
               <div
                 key={m.label}
@@ -226,6 +291,222 @@ export function ToolsView({
             </a>
           </div>
         </div>
+      </section>
+
+      {/* Section 2.5: File Management & Safety */}
+      <section className="space-y-4">
+        <h2 className="text-sm font-semibold" style={{ color: "var(--md-primary)" }}>
+          File Management &amp; Safety
+        </h2>
+
+        {settings && (
+          <div
+            className="rounded-3xl p-5 space-y-5"
+            style={{ backgroundColor: "var(--md-surface-container)" }}
+          >
+            {/* Read-only / Write Mode toggle */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2 font-semibold text-base">
+                  <Icon
+                    name={settings.write_mode_enabled ? "lock_open" : "lock"}
+                    size={20}
+                    className={settings.write_mode_enabled ? "text-amber-300" : "text-emerald-400"}
+                  />
+                  <span>
+                    {settings.write_mode_enabled
+                      ? "Write Mode Enabled (Guarded)"
+                      : "Read-Only Safe Mode (Default)"}
+                  </span>
+                </div>
+                <p
+                  className="text-xs mt-1 leading-relaxed max-w-xl"
+                  style={{ color: "var(--md-on-surface-variant)" }}
+                >
+                  When disabled, Soft Albums &amp; Soft Trash only update the SQLite index and
+                  never move or modify disk files. Enable Write Mode to allow folder Move / Copy /
+                  Hardlink and staged disk Trash (sent to {settings.os_trash_name} on Empty).
+                </p>
+              </div>
+
+              <button
+                type="button"
+                disabled={savingSettings}
+                onClick={() =>
+                  updateSafetySettings(!settings.write_mode_enabled, settings.allowed_roots)
+                }
+                className="px-4 py-2 rounded-full text-xs font-semibold cursor-pointer shrink-0 transition-colors"
+                style={{
+                  backgroundColor: settings.write_mode_enabled
+                    ? "var(--md-primary)"
+                    : "var(--md-secondary-container)",
+                  color: settings.write_mode_enabled
+                    ? "var(--md-on-primary)"
+                    : "var(--md-on-secondary-container)",
+                }}
+              >
+                {settings.write_mode_enabled ? "Disable Write Mode" : "Enable Write Mode"}
+              </button>
+            </div>
+
+            {/* Allowed Library Roots */}
+            <div
+              className="p-4 rounded-2xl space-y-3"
+              style={{ backgroundColor: "var(--md-surface-high)" }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-semibold">Allowed Library Root Boundaries</div>
+                {settings.detected_roots.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={savingSettings}
+                    onClick={() =>
+                      updateSafetySettings(settings.write_mode_enabled, settings.detected_roots)
+                    }
+                    className="text-[11px] font-semibold cursor-pointer"
+                    style={{ color: "var(--md-primary)" }}
+                  >
+                    Use Detected Roots
+                  </button>
+                )}
+              </div>
+
+              {settings.allowed_roots.length === 0 ? (
+                <div className="text-xs opacity-70">No allowed roots configured yet.</div>
+              ) : (
+                <div className="space-y-1.5">
+                  {settings.allowed_roots.map((root) => (
+                    <div
+                      key={root}
+                      className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-xs"
+                      style={{ backgroundColor: "var(--md-surface-container)" }}
+                    >
+                      <span className="mono truncate">{root}</span>
+                      <button
+                        type="button"
+                        disabled={savingSettings}
+                        onClick={() =>
+                          updateSafetySettings(
+                            settings.write_mode_enabled,
+                            settings.allowed_roots.filter((r) => r !== root)
+                          )
+                        }
+                        className="text-red-400 hover:text-red-300 cursor-pointer shrink-0"
+                        title="Remove root"
+                      >
+                        <Icon name="close" size={16} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="text"
+                  value={newRootInput}
+                  onChange={(e) => setNewRootInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && newRootInput.trim()) {
+                      updateSafetySettings(settings.write_mode_enabled, [
+                        ...settings.allowed_roots,
+                        newRootInput.trim(),
+                      ]);
+                      setNewRootInput("");
+                    }
+                  }}
+                  placeholder="Add folder root path (e.g. D:\Pictures or /Users/me/Pictures)..."
+                  className="flex-1 min-w-0 px-3 py-1.5 rounded-full text-xs outline-none"
+                  style={{
+                    backgroundColor: "var(--md-surface-container)",
+                    border: "1px solid var(--md-outline-variant)",
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={!newRootInput.trim() || savingSettings}
+                  onClick={() => {
+                    if (!newRootInput.trim()) return;
+                    updateSafetySettings(settings.write_mode_enabled, [
+                      ...settings.allowed_roots,
+                      newRootInput.trim(),
+                    ]);
+                    setNewRootInput("");
+                  }}
+                  className="px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  style={{
+                    backgroundColor: "var(--md-primary)",
+                    color: "var(--md-on-primary)",
+                  }}
+                >
+                  Add Root
+                </button>
+              </div>
+            </div>
+
+            {/* Undo Operations Journal */}
+            <div
+              className="p-4 rounded-2xl space-y-2.5"
+              style={{ backgroundColor: "var(--md-surface-high)" }}
+            >
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-semibold">Recent File Operations Journal (Undo)</div>
+                <span className="text-[11px]" style={{ color: "var(--md-on-surface-variant)" }}>
+                  Last {history.length} batch(es)
+                </span>
+              </div>
+
+              {history.length === 0 ? (
+                <div className="text-xs opacity-70">No file move/copy/hardlink/trash batches yet.</div>
+              ) : (
+                <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
+                  {history.map((b) => (
+                    <div
+                      key={b.batch_id}
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs"
+                      style={{ backgroundColor: "var(--md-surface-container)" }}
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold capitalize">
+                          {b.op_type.replace("_", " ")} &middot; {b.count} item(s)
+                          {b.reverted && (
+                            <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full opacity-75">
+                              Reverted
+                            </span>
+                          )}
+                        </div>
+                        {(b.sample_dst || b.sample_src) && (
+                          <div
+                            className="mono text-[11px] truncate opacity-75"
+                            title={b.sample_dst || b.sample_src || undefined}
+                          >
+                            {b.sample_dst || b.sample_src}
+                          </div>
+                        )}
+                      </div>
+
+                      {!b.reverted && b.op_type !== "restore" && (
+                        <button
+                          type="button"
+                          disabled={undoingId === b.batch_id}
+                          onClick={() => handleUndo(b.batch_id)}
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer shrink-0"
+                          style={{
+                            backgroundColor: "var(--md-secondary-container)",
+                            color: "var(--md-on-secondary-container)",
+                          }}
+                        >
+                          <Icon name="undo" size={14} />
+                          <span>{undoingId === b.batch_id ? "Undoing..." : "Undo"}</span>
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Section 3: About */}

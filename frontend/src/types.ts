@@ -1,13 +1,17 @@
 export type ThemeSeed = "sage" | "clay" | "ocean" | "amethyst";
 export type ThemeMode = "dark" | "light";
-export type NavTab = "photos" | "people" | "folders" | "tools";
-export type MediaFilter = "all" | "faces" | "videos" | "motion";
+export type NavTab = "photos" | "people" | "albums" | "folders" | "trash" | "tools";
+export type MediaFilter = "all" | "faces" | "videos" | "motion" | "favorites";
+export type TimelineZoom = "day" | "month" | "year";
+export type OrganizeMode = "move" | "copy" | "hardlink";
 
 export interface Stats {
   photos: number;
   photos_with_faces: number;
   videos: number;
   motion_photos: number;
+  favorites: number;
+  trashed: number;
   faces: number;
   clusters: number;
   labeled_clusters: number;
@@ -39,10 +43,13 @@ export interface PhotoItem {
   height: number;
   mtime: number;
   date_group: string;
+  day_group?: string;
+  year_group?: string;
   face_count: number;
   media_type: "image" | "video";
   has_motion: boolean;
   duration: number;
+  is_favorite?: boolean;
   labels: string[];
   preview_url: string;
 }
@@ -127,6 +134,108 @@ export interface SystemInfo {
   os_name: string;
   file_manager_label: string;
   file_manager_name: string;
+}
+
+export interface AppSettings {
+  write_mode_enabled: boolean;
+  allowed_roots: string[];
+  detected_roots: string[];
+  os_trash_name: string;
+}
+
+export interface BrowseEntry {
+  name: string;
+  path: string;
+}
+
+export interface BrowseResult {
+  current: string;
+  parent: string | null;
+  roots: string[];
+  entries: BrowseEntry[];
+}
+
+export interface SmartAlbumRule {
+  include_labels: string[];
+  match: "any" | "all";
+}
+
+export interface AlbumSummary {
+  id: number;
+  name: string;
+  description: string;
+  kind: "soft" | "smart_person";
+  target_folder: string | null;
+  rule: SmartAlbumRule | null;
+  cover_photo_id: number | null;
+  item_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AlbumDetail {
+  id: number;
+  name: string;
+  description: string;
+  kind: "soft" | "smart_person";
+  target_folder: string | null;
+  rule: SmartAlbumRule | null;
+  cover_photo_id: number | null;
+  item_count: number;
+  items: PhotoItem[];
+}
+
+export interface OrganizePreview {
+  can_execute: boolean;
+  reason: string;
+  write_mode_enabled: boolean;
+  target_within_roots: boolean;
+  target_folder: string;
+  mode: OrganizeMode;
+  count: number;
+  actionable_count: number;
+  total_bytes: number;
+  sidecar_count: number;
+  collisions: number;
+  multi_person_count: number;
+  same_dir_skipped: number;
+  hardlink_supported: boolean;
+  hardlink_reason: string;
+}
+
+export interface OrganizeExecuteResult {
+  batch_id: string;
+  mode: OrganizeMode;
+  target_folder: string;
+  processed: number;
+  skipped: number;
+  errors: string[];
+}
+
+export interface FileOpBatch {
+  batch_id: string;
+  op_type: "move" | "copy" | "hardlink" | "trash" | "soft_trash" | "restore";
+  count: number;
+  reverted: boolean;
+  sample_src: string | null;
+  sample_dst: string | null;
+  created_at: string;
+}
+
+export interface TrashItem extends PhotoItem {
+  deleted_at: string;
+  original_path: string;
+  staged_on_disk: boolean;
+  size_bytes: number;
+}
+
+export interface TrashResponse {
+  total: number;
+  staged_count: number;
+  soft_count: number;
+  staged_bytes: number;
+  os_trash_name: string;
+  items: TrashItem[];
 }
 
 export type ToastTone = "success" | "info" | "loading" | "error";

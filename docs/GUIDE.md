@@ -108,20 +108,27 @@ python -m src.app
 
 Navigate to `http://127.0.0.1:8765` (use `--host` / `--port` flags for custom binding, keeping localhost-only unless behind a secure tunnel/VPN).
 
-- **Photos:** Chronological timeline with infinite scroll, `All` / `Faces` / `Motion` / `Videos` filters, and multi-person AND search (`Alice` + `Bob` shows photos containing both).
+- **Photos:** Chronological timeline with infinite scroll, `All` / `Favorites` / `Faces` / `Motion` / `Videos` filters, `Day` / `Month` / `Year` zoom (`Ctrl+Scroll`), smart date & keyword search (`2025`, `Jan 2024`, `favorite`, `video`), multi-select gestures (`Shift+Click`, `Ctrl/Cmd+Click`, **click-hold-slide**), and a compact **Back to Top** button.
 - **People:**
-  - Click any **name pill (`Add name #x`)** below a portrait to type a name immediately in-place with autocomplete. Entering an existing person's name automatically merges the clusters together.
-  - Click **Merge Same Names** whenever duplicate names exist.
-  - Use **Select & Merge** to batch-merge or hide false clusters.
-  - Open any person to inspect co-appearances (**Often photographed with**), set a preferred avatar **Cover**, or **Remove** wrongly matched faces (which immediately updates `labeled_anchors`).
-- **Folders:** Jump straight into any source folder while preserving read-only integrity.
-- **Settings:** Switch between 4 Material You palettes (*Sage Botanical*, *Warm Clay*, *Ocean Slate*, *Amethyst Dusk*) and Dark/Light mode, re-run prototype-guided clustering, or export a JSON tag map (`/api/export`).
+  - Click any **name pill (`Add name #x`)** below a portrait for interactive autocomplete naming. Entering an existing person's name automatically merges clusters together.
+  - Open any person to view photos & videos with multi-select, create a 1-click **Smart Album**, inspect co-appearances (**Often photographed with**), set an avatar **Cover**, or **Clean Up Faces**.
+- **Albums:** Create **Soft Albums** (virtual collections) or auto-syncing **Smart Person Albums** (`Inclusive: any selected person` default or `Together: all in photo`), download album contents as a **ZIP archive**, or organize into disk folders.
+- **Folders:** Jump straight into any source folder while keeping read-only safety intact.
+- **Trash:** Two-stage safe disposal. Soft-trashed or `.face-tagger-trash/` staged items stay recoverable with 1-click **Restore** or `Ctrl+Z`. Clicking **Empty Trash** displays an honest confirmation dialog before sending staged files to your **Windows Recycle Bin / macOS Trash / Linux Trash** (with an explicit opt-in checkbox for permanent deletion).
+- **Settings:** Switch between 4 Material You palettes (*Sage Botanical*, *Warm Clay*, *Ocean Slate*, *Amethyst Dusk*) and Dark/Light mode, opt into guarded **Write Mode** + **Allowed Library Roots**, undo batches from the **File Operations Journal**, re-run prototype-guided clustering, or export `/api/export`.
 
 ---
 
-## 6. Repairing Sideways Video Posters
+## 6. Video Face Backfill & Orientation Repair
 
-If older videos were indexed before orientation correction was introduced, run:
+To extract & cluster multi-frame faces from videos that were already indexed prior to v1.1.0, run:
+
+```bash
+python -m src.scan_video_faces
+python -m src.cluster_faces
+```
+
+If older videos show sideways posters from earlier scans, run:
 
 ```bash
 python -m src.fix_video_orientations

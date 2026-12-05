@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { api } from "./api";
+import { AddToAlbumModal } from "./components/AddToAlbumModal";
+import { AlbumDetailView } from "./components/AlbumDetailView";
+import { AlbumsView } from "./components/AlbumsView";
+import { BackToTopButton } from "./components/BackToTopButton";
 import { FoldersView } from "./components/FoldersView";
 import { Lightbox } from "./components/Lightbox";
 import { NavRail } from "./components/NavRail";
+import { OrganizeFolderModal } from "./components/OrganizeFolderModal";
 import { PeopleView } from "./components/PeopleView";
 import { PersonDetailView } from "./components/PersonDetailView";
 import { TimelineView } from "./components/TimelineView";
 import { ToastStack } from "./components/ToastStack";
 import { ToolsView } from "./components/ToolsView";
 import { TopSearchBar } from "./components/TopSearchBar";
+import { TrashView } from "./components/TrashView";
 import type {
+  AlbumSummary,
   ClusterItem,
   FolderItem,
   LabelSummary,
@@ -21,13 +28,16 @@ import type {
   SystemInfo,
   ThemeMode,
   ThemeSeed,
+  TimelineZoom,
   ToastItem,
   ToastTone,
+  TrashResponse,
 } from "./types";
 
 interface HistorySnapshot {
   activeTab: NavTab;
   selectedClusterId: number | null;
+  selectedAlbumId: number | null;
   activeFolder: string;
   selectedLabels: string[];
   mediaFilter: MediaFilter;
@@ -36,8 +46,10 @@ interface HistorySnapshot {
   scrollY?: number;
 }
 
-function getViewKey(tab: NavTab, cid: number | null): string {
-  return tab === "people" && cid !== null ? `person-${cid}` : tab;
+function getViewKey(tab: NavTab, cid: number | null, aid: number | null): string {
+  if (tab === "people" && cid !== null) return `person-${cid}`;
+  if (tab === "albums" && aid !== null) return `album-${aid}`;
+  return tab;
 }
 
 export function App() {
@@ -47,9 +59,13 @@ export function App() {
   const [themeMode, setThemeMode] = useState<ThemeMode>(
     () => (localStorage.getItem("ft-mode") as ThemeMode) || "dark"
   );
+  const [timelineZoom, setTimelineZoom] = useState<TimelineZoom>(
+    () => (localStorage.getItem("ft-zoom") as TimelineZoom) || "month"
+  );
 
   const [activeTab, setActiveTab] = useState<NavTab>("photos");
   const [selectedClusterId, setSelectedClusterId] = useState<number | null>(null);
+  const [selectedAlbumId, setSelectedAlbumId] = useState<number | null>(null);
 
   const [stats, setStats] = useState<Stats | null>(null);
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
@@ -57,6 +73,8 @@ export function App() {
   const [showHidden, setShowHidden] = useState(false);
   const [folders, setFolders] = useState<FolderItem[]>([]);
   const [availableLabels, setAvailableLabels] = useState<LabelSummary[]>([]);
+  const [albums, setAlbums] = useState<AlbumSummary[]>([]);
+  const [trashData, setTrashData] = useState<TrashResponse | null>(null);
 
   const [query, setQuery] = useState("");
   const [selectedLabels, setSelectedLabels] = useState<string[]>([]);
@@ -72,12 +90,18 @@ export function App() {
   const [lbIndex, setLbIndex] = useState(0);
   const lastItemsRef = useRef<PhotoItem[]>([]);
 
+  // Modals & multi-select floating UI tracking
+  const [modalAddAlbumIds, setModalAddAlbumIds] = useState<number[] | null>(null);
+  const [modalOrganizeIds, setModalOrganizeIds] = useState<number[] | null>(null);
+  const [floatingBarCount, setFloatingBarCount] = useState(0);
+  const [lastUndoBatchId, setLastUndoBatchId] = useState<string | null>(null);
+
   const isFirstThemeRef = useRef(true);
   const themeTimerRef = useRef<number | null>(null);
   const scrollMapRef = useRef<Record<string, number>>({});
   const pendingScrollYRef = useRef<number | null>(null);
   const viewKeyRef = useRef<string>("photos");
-  viewKeyRef.current = getViewKey(activeTab, selectedClusterId);
+  viewKeyRef.current = getViewKey(activeTab, selectedClusterId, selectedAlbumId);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastIdRef = useRef(0);
@@ -144,6 +168,10 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    localStorage.setItem("ft-zoom", timelineZoom);
+  }, [timelineZoom]);
+
+  useEffect(() => {
     const docEl = document.documentElement;
     if (isFirstThemeRef.current) {
       isFirstThemeRef.current = false;
@@ -171,6 +199,7 @@ export function App() {
     const initial: HistorySnapshot = {
       activeTab: "photos",
       selectedClusterId: null,
+      selectedAlbumId: null,
       activeFolder: "",
       selectedLabels: [],
       mediaFilter: "all",
@@ -185,7 +214,8 @@ export function App() {
       if (!state) return;
       const nextTab = state.activeTab ?? "photos";
       const nextClusterId = state.selectedClusterId ?? null;
-      const nextViewKey = getViewKey(nextTab, nextClusterId);
+      const nextAlbumId = state.selectedAlbumId ?? null;
+      const nextViewKey = getViewKey(nextTab, nextClusterId, nextAlbumId);
 
       if (nextViewKey !== viewKeyRef.current) {
         scrollMapRef.current[viewKeyRef.current] = window.scrollY;
@@ -198,8 +228,10 @@ export function App() {
       const nextLabels = state.selectedLabels ?? [];
       const nextLabelsKey = nextLabels.join("\u0000");
 
+      setFloatingBarCount(0);
       setActiveTab(nextTab);
       setSelectedClusterId(nextClusterId);
+      setSelectedAlbumId(nextAlbumId);
       setActiveFolder(state.activeFolder ?? "");
       setSelectedLabels((prev) =>
         prev.join("\u0000") === nextLabelsKey ? prev : nextLabels
@@ -231,6 +263,7 @@ export function App() {
     const next: HistorySnapshot = {
       activeTab,
       selectedClusterId,
+      selectedAlbumId,
       activeFolder,
       selectedLabels,
       mediaFilter,
@@ -240,12 +273,16 @@ export function App() {
       scrollY: 0,
     };
 
-    const nextViewKey = getViewKey(next.activeTab, next.selectedClusterId);
+    const nextViewKey = getViewKey(
+      next.activeTab,
+      next.selectedClusterId,
+      next.selectedAlbumId
+    );
     if (nextViewKey !== viewKeyRef.current) {
-      pendingScrollYRef.current =
-        next.selectedClusterId !== null && next.selectedClusterId !== selectedClusterId
-          ? 0
-          : (scrollMapRef.current[nextViewKey] ?? 0);
+      const openingSubView =
+        (next.selectedClusterId !== null && next.selectedClusterId !== selectedClusterId) ||
+        (next.selectedAlbumId !== null && next.selectedAlbumId !== selectedAlbumId);
+      pendingScrollYRef.current = openingSubView ? 0 : (scrollMapRef.current[nextViewKey] ?? 0);
       next.scrollY = pendingScrollYRef.current;
     } else {
       next.scrollY = currentY;
@@ -266,16 +303,20 @@ export function App() {
   }
 
   const refreshMetadata = useCallback(async () => {
-    const [s, c, f, l] = await Promise.all([
+    const [s, c, f, l, a, t] = await Promise.all([
       api.stats(),
       api.clusters(showHidden),
       api.folders(),
       api.labels(),
+      api.albums(),
+      api.trash(),
     ]);
     setStats(s);
     setClusters(c);
     setFolders(f);
     setAvailableLabels(l);
+    setAlbums(a);
+    setTrashData(t);
   }, [showHidden]);
 
   useEffect(() => {
@@ -288,6 +329,8 @@ export function App() {
   const timelineSeqRef = useRef(0);
   const prevQueryRef = useRef(query);
 
+  const pageLimit = timelineZoom === "year" ? 240 : timelineZoom === "day" ? 80 : 120;
+
   const loadTimeline = useCallback(
     async (pageNum: number, append: boolean) => {
       const seq = ++timelineSeqRef.current;
@@ -296,7 +339,7 @@ export function App() {
       try {
         const res = await api.timeline({
           page: pageNum,
-          limit: 60,
+          limit: pageLimit,
           mediaFilter,
           folder: activeFolder,
           q: query,
@@ -316,7 +359,7 @@ export function App() {
         }
       }
     },
-    [mediaFilter, activeFolder, query, labelsKey]
+    [mediaFilter, activeFolder, query, labelsKey, pageLimit]
   );
 
   useEffect(() => {
@@ -348,10 +391,18 @@ export function App() {
   }
 
   function handleSelectTab(tab: NavTab) {
+    setFloatingBarCount(0);
     const cid = tab === "people" ? selectedClusterId : null;
+    const aid = tab === "albums" ? selectedAlbumId : null;
     setActiveTab(tab);
     if (tab !== "people") setSelectedClusterId(null);
-    pushHistory({ activeTab: tab, selectedClusterId: cid, lbOpen: false });
+    if (tab !== "albums") setSelectedAlbumId(null);
+    pushHistory({
+      activeTab: tab,
+      selectedClusterId: cid,
+      selectedAlbumId: aid,
+      lbOpen: false,
+    });
   }
 
   function handleToggleLabel(lbl: string) {
@@ -361,7 +412,14 @@ export function App() {
     setSelectedLabels(next);
     setActiveTab("photos");
     setSelectedClusterId(null);
-    pushHistory({ activeTab: "photos", selectedClusterId: null, selectedLabels: next, lbOpen: false });
+    setSelectedAlbumId(null);
+    pushHistory({
+      activeTab: "photos",
+      selectedClusterId: null,
+      selectedAlbumId: null,
+      selectedLabels: next,
+      lbOpen: false,
+    });
   }
 
   function handleClearFilters() {
@@ -459,6 +517,103 @@ export function App() {
     }
   }
 
+  const handleToggleFavorite = useCallback(
+    async (ids: number[], favorite: boolean) => {
+      if (ids.length === 0) return;
+      const idSet = new Set(ids);
+      setTimelineItems((prev) =>
+        prev.map((p) => (idSet.has(p.photo_id) ? { ...p, is_favorite: favorite } : p))
+      );
+      setLbItems((prev) =>
+        prev
+          ? prev.map((p) => (idSet.has(p.photo_id) ? { ...p, is_favorite: favorite } : p))
+          : null
+      );
+      try {
+        await api.setFavorite(ids, favorite);
+        notify(
+          favorite
+            ? `Added ${ids.length} item(s) to Favorites`
+            : `Removed ${ids.length} item(s) from Favorites`,
+          "success",
+          2000
+        );
+        await refreshMetadata();
+        if (mediaFilter === "favorites" && !favorite) {
+          await loadTimeline(1, false);
+        }
+      } catch {
+        notify("Failed to update Favorites", "error");
+        await loadTimeline(1, false);
+      }
+    },
+    [mediaFilter, notify, refreshMetadata, loadTimeline]
+  );
+
+  const handleMoveToTrash = useCallback(
+    async (ids: number[]) => {
+      if (ids.length === 0) return;
+      try {
+        const res = await api.moveToTrash(ids);
+        if (res.batch_id) setLastUndoBatchId(res.batch_id);
+        notify(
+          `Moved ${res.moved} item(s) to Trash (${
+            res.staged_physical > 0 ? "staged safely" : "soft-hidden"
+          }) · Press Ctrl+Z to undo`,
+          "info",
+          4200
+        );
+        // Remove trashed items from open Lightbox cleanly
+        setLbItems((prev) => {
+          if (!prev) return null;
+          const idSet = new Set(ids);
+          const remaining = prev.filter((p) => !idSet.has(p.photo_id));
+          if (remaining.length === 0) return null;
+          setLbIndex((cur) => Math.min(cur, remaining.length - 1));
+          return remaining;
+        });
+        await refreshMetadata();
+        await loadTimeline(1, false);
+      } catch {
+        notify("Failed to move item(s) to Trash", "error");
+      }
+    },
+    [notify, refreshMetadata, loadTimeline]
+  );
+
+  const handleUndoBatch = useCallback(
+    async (batchId: string) => {
+      const tid = notify("Undoing last file operation...", "loading");
+      try {
+        const res = await api.undoBatch(batchId);
+        if (batchId === lastUndoBatchId) setLastUndoBatchId(null);
+        resolveToast(tid, `Undid ${res.reverted_count} file operation(s)`, "success");
+        await refreshMetadata();
+        await loadTimeline(1, false);
+      } catch {
+        resolveToast(tid, "Could not undo operation", "error");
+      }
+    },
+    [lastUndoBatchId, notify, resolveToast, refreshMetadata, loadTimeline]
+  );
+
+  // Global Ctrl+Z / Cmd+Z shortcut for the most recent undoable batch
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) {
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && lastUndoBatchId) {
+        e.preventDefault();
+        handleUndoBatch(lastUndoBatchId);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lastUndoBatchId, handleUndoBatch]);
+
   const existingNames = useMemo(() => {
     const set = new Set<string>();
     for (const c of clusters) {
@@ -468,17 +623,18 @@ export function App() {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [clusters]);
 
-  const viewKey =
-    activeTab === "people" && selectedClusterId !== null
-      ? `person-${selectedClusterId}`
-      : activeTab;
+  const viewKey = getViewKey(activeTab, selectedClusterId, selectedAlbumId);
 
   return (
     <div
       className="min-h-screen flex transition-colors duration-200"
       style={{ backgroundColor: "var(--md-surface)", color: "var(--md-on-surface)" }}
     >
-      <NavRail activeTab={activeTab} onSelectTab={handleSelectTab} />
+      <NavRail
+        activeTab={activeTab}
+        trashCount={stats?.trashed ?? trashData?.total ?? 0}
+        onSelectTab={handleSelectTab}
+      />
 
       <main className="flex-1 min-w-0 flex flex-col">
         <TopSearchBar
@@ -517,13 +673,21 @@ export function App() {
                   setMediaFilter(mf);
                   pushHistory({ mediaFilter: mf });
                 }}
+                zoom={timelineZoom}
+                onChangeZoom={setTimelineZoom}
                 activeFolder={activeFolder}
                 onClearFolder={() => {
                   setActiveFolder("");
                   pushHistory({ activeFolder: "" });
                 }}
                 onLoadMore={() => loadTimeline(timelinePage + 1, true)}
+                lightboxOpen={Boolean(lbItems || modalAddAlbumIds || modalOrganizeIds)}
                 onOpenLightbox={openLightbox}
+                onToggleFavorite={handleToggleFavorite}
+                onRequestAddToAlbum={(ids) => setModalAddAlbumIds(ids)}
+                onRequestOrganize={(ids) => setModalOrganizeIds(ids)}
+                onRequestTrash={handleMoveToTrash}
+                onSelectionCountChange={setFloatingBarCount}
               />
             )}
 
@@ -541,6 +705,7 @@ export function App() {
                 onToggleIgnore={handleToggleIgnore}
                 onMergeByName={handleMergeByName}
                 onNotify={notify}
+                onSelectionCountChange={setFloatingBarCount}
               />
             )}
 
@@ -548,6 +713,7 @@ export function App() {
               <PersonDetailView
                 clusterId={selectedClusterId}
                 existingNames={existingNames}
+                lightboxOpen={Boolean(lbItems || modalAddAlbumIds || modalOrganizeIds)}
                 onBack={() => {
                   setSelectedClusterId(null);
                   pushHistory({ activeTab: "people", selectedClusterId: null });
@@ -567,6 +733,21 @@ export function App() {
                     selectedLabels: [a, b],
                   });
                 }}
+                onToggleFavorite={handleToggleFavorite}
+                onRequestAddToAlbum={(ids) => setModalAddAlbumIds(ids)}
+                onRequestOrganize={(ids) => setModalOrganizeIds(ids)}
+                onRequestTrash={handleMoveToTrash}
+                onOpenAlbum={(aid) => {
+                  setSelectedClusterId(null);
+                  setSelectedAlbumId(aid);
+                  setActiveTab("albums");
+                  pushHistory({
+                    activeTab: "albums",
+                    selectedClusterId: null,
+                    selectedAlbumId: aid,
+                  });
+                }}
+                onSelectionCountChange={setFloatingBarCount}
                 onNotify={notify}
                 onResolveToast={resolveToast}
                 onDataChanged={() => {
@@ -574,6 +755,45 @@ export function App() {
                   loadTimeline(1, false);
                 }}
               />
+            )}
+
+            {activeTab === "albums" && selectedAlbumId === null && (
+              <div className="px-4 md:px-8 pb-28 md:pb-16">
+                <AlbumsView
+                  albums={albums}
+                  labels={availableLabels}
+                  onOpenAlbum={(aid) => {
+                    setSelectedAlbumId(aid);
+                    pushHistory({ activeTab: "albums", selectedAlbumId: aid });
+                  }}
+                  onRefresh={refreshMetadata}
+                  onNotify={notify}
+                />
+              </div>
+            )}
+
+            {activeTab === "albums" && selectedAlbumId !== null && (
+              <div className="px-4 md:px-8 pb-32 md:pb-20">
+                <AlbumDetailView
+                  albumId={selectedAlbumId}
+                  lightboxOpen={Boolean(lbItems || modalAddAlbumIds || modalOrganizeIds)}
+                  onBack={() => {
+                    setSelectedAlbumId(null);
+                    pushHistory({ activeTab: "albums", selectedAlbumId: null });
+                  }}
+                  onOpenPhoto={openLightbox}
+                  onToggleFavorite={handleToggleFavorite}
+                  onRequestAddToAlbum={(ids) => setModalAddAlbumIds(ids)}
+                  onRequestOrganize={(ids) => setModalOrganizeIds(ids)}
+                  onRequestTrash={handleMoveToTrash}
+                  onAlbumDeleted={() => {
+                    setSelectedAlbumId(null);
+                    refreshMetadata();
+                    pushHistory({ activeTab: "albums", selectedAlbumId: null });
+                  }}
+                  onNotify={notify}
+                />
+              </div>
             )}
 
             {activeTab === "folders" && (
@@ -585,6 +805,21 @@ export function App() {
                   pushHistory({ activeTab: "photos", activeFolder: folderPath });
                 }}
               />
+            )}
+
+            {activeTab === "trash" && trashData && (
+              <div className="px-4 md:px-8 pb-28 md:pb-16">
+                <TrashView
+                  trash={trashData}
+                  lightboxOpen={Boolean(lbItems)}
+                  onOpenPhoto={openLightbox}
+                  onRefresh={() => {
+                    refreshMetadata();
+                    loadTimeline(1, false);
+                  }}
+                  onNotify={notify}
+                />
+              </div>
             )}
 
             {activeTab === "tools" && (
@@ -602,11 +837,50 @@ export function App() {
                   notify(`${mode === "dark" ? "Dark" : "Light"} mode enabled`, "info", 1800);
                 }}
                 onRecluster={handleRecluster}
+                onUndoBatch={handleUndoBatch}
+                onDataChanged={() => {
+                  refreshMetadata();
+                  loadTimeline(1, false);
+                }}
+                onNotify={notify}
               />
             )}
           </motion.div>
         </AnimatePresence>
       </main>
+
+      <BackToTopButton
+        hidden={Boolean(lbItems || modalAddAlbumIds || modalOrganizeIds)}
+        elevated={floatingBarCount > 0}
+      />
+
+      <AnimatePresence>
+        {modalAddAlbumIds && (
+          <AddToAlbumModal
+            photoIds={modalAddAlbumIds}
+            onClose={() => setModalAddAlbumIds(null)}
+            onSuccess={refreshMetadata}
+            onNotify={notify}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {modalOrganizeIds && (
+          <OrganizeFolderModal
+            photoIds={modalOrganizeIds}
+            onClose={() => setModalOrganizeIds(null)}
+            onSuccess={(batchId, msg) => {
+              if (batchId) setLastUndoBatchId(batchId);
+              notify(`${msg} · Press Ctrl+Z to undo`, "success", 4200);
+              refreshMetadata();
+              loadTimeline(1, false);
+            }}
+            onOpenSettings={() => handleSelectTab("tools")}
+            onNotify={notify}
+          />
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {lbItems && (
@@ -620,6 +894,10 @@ export function App() {
             onNavigate={setLbIndex}
             onNotify={notify}
             onResolveToast={resolveToast}
+            onToggleFavorite={(photo) =>
+              handleToggleFavorite([photo.photo_id], !photo.is_favorite)
+            }
+            onMoveToTrash={(photo) => handleMoveToTrash([photo.photo_id])}
             onDataChanged={() => {
               refreshMetadata();
               loadTimeline(1, false);
