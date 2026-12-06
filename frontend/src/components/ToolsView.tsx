@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { api } from "../api";
+import { downloadFileWithProgress, formatDownloadBytes } from "../lib/download";
 import type {
   AppSettings,
   FileOpBatch,
@@ -52,7 +53,9 @@ export function ToolsView({
   onResolveToast,
 }: ToolsViewProps) {
   const [running, setRunning] = useState(false);
+  const [exportingJson, setExportingJson] = useState(false);
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [loadingSettings, setLoadingSettings] = useState(true);
   const [history, setHistory] = useState<FileOpBatch[]>([]);
   const [newRootInput, setNewRootInput] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
@@ -65,6 +68,8 @@ export function ToolsView({
       setHistory(h);
     } catch {
       // Ignore silent failure on background refresh
+    } finally {
+      setLoadingSettings(false);
     }
   }, []);
 
@@ -116,6 +121,23 @@ export function ToolsView({
       await onRecluster();
     } finally {
       setRunning(false);
+    }
+  }
+
+  async function handleDownloadJson() {
+    if (exportingJson) return;
+    setExportingJson(true);
+    const tid = onNotify("Exporting JSON tag mapping...", "loading");
+    try {
+      const res = await downloadFileWithProgress("/api/export", "face-tags-export.json");
+      const msg = `Exported "${res.filename}" (${formatDownloadBytes(res.sizeBytes)})`;
+      if (onResolveToast) onResolveToast(tid, msg, "success", 3200);
+      else onNotify(msg, "success", 3200);
+    } catch {
+      if (onResolveToast) onResolveToast(tid, "Failed to export JSON mapping", "error");
+      else onNotify("Failed to export JSON mapping", "error");
+    } finally {
+      setExportingJson(false);
     }
   }
 
@@ -262,7 +284,7 @@ export function ToolsView({
               type="button"
               onClick={handleRecluster}
               disabled={running}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-sm font-semibold cursor-pointer transition-transform active:scale-95 disabled:opacity-75"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-sm font-semibold cursor-pointer transition-transform active:scale-95 disabled:opacity-75 disabled:cursor-wait"
               style={{
                 backgroundColor: "var(--md-primary-container)",
                 color: "var(--md-on-primary-container)",
@@ -275,6 +297,7 @@ export function ToolsView({
               />
               <span>{running ? "Clustering..." : "Run Re-Cluster"}</span>
             </button>
+            {running && <div className="h-1.5 w-full rounded-full overflow-hidden ft-skeleton" />}
           </div>
 
           <div
@@ -290,20 +313,23 @@ export function ToolsView({
                 Download a JSON mapping of every labeled photo path to the people detected inside it.
               </p>
             </div>
-            <a
-              href="/api/export"
-              target="_blank"
-              rel="noreferrer"
-              onClick={() => onNotify("Preparing JSON tag mapping export...", "info", 2400)}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-sm font-semibold transition-transform active:scale-95"
+            <button
+              type="button"
+              disabled={exportingJson}
+              onClick={handleDownloadJson}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-sm font-semibold cursor-pointer transition-transform active:scale-95 disabled:opacity-75 disabled:cursor-wait"
               style={{
                 backgroundColor: "var(--md-secondary-container)",
                 color: "var(--md-on-secondary-container)",
               }}
             >
-              <Icon name="download" size={18} />
-              <span>Download JSON</span>
-            </a>
+              <Icon
+                name={exportingJson ? "progress_activity" : "download"}
+                size={18}
+                className={exportingJson ? "animate-spin" : ""}
+              />
+              <span>{exportingJson ? "Exporting..." : "Download JSON"}</span>
+            </button>
           </div>
         </div>
       </section>
@@ -314,7 +340,19 @@ export function ToolsView({
           File Management &amp; Safety
         </h2>
 
-        {settings && (
+        {loadingSettings && !settings ? (
+          <div
+            className="rounded-3xl p-5 space-y-4"
+            style={{ backgroundColor: "var(--md-surface-container)" }}
+          >
+            <div className="flex items-center gap-2 text-xs font-medium" style={{ color: "var(--md-on-surface-variant)" }}>
+              <Icon name="progress_activity" size={16} className="animate-spin" />
+              <span>Loading file safety settings...</span>
+            </div>
+            <div className="h-10 rounded-2xl ft-skeleton" />
+            <div className="h-24 rounded-2xl ft-skeleton" />
+          </div>
+        ) : settings && (
           <div
             className="rounded-3xl p-5 space-y-5"
             style={{ backgroundColor: "var(--md-surface-container)" }}

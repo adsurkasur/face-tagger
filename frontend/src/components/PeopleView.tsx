@@ -45,6 +45,8 @@ export function PeopleView({
     onSelectionCountChange?.(selectMode ? selectedIds.length : 0);
   }, [selectMode, selectedIds.length, onSelectionCountChange]);
   const [merging, setMerging] = useState(false);
+  const [hidingSelected, setHidingSelected] = useState(false);
+  const [mergingByName, setMergingByName] = useState(false);
   const [editingCid, setEditingCid] = useState<number | null>(null);
   const [draftName, setDraftName] = useState("");
   const [savingCid, setSavingCid] = useState<number | null>(null);
@@ -128,8 +130,8 @@ export function PeopleView({
   }
 
   async function handleHideSelected() {
-    if (selectedIds.length === 0 || merging) return;
-    setMerging(true);
+    if (selectedIds.length === 0 || merging || hidingSelected) return;
+    setHidingSelected(true);
     const tid = onNotify(`Updating visibility for ${selectedIds.length} cluster(s)...`, "loading");
     try {
       for (const cid of selectedIds) {
@@ -142,7 +144,17 @@ export function PeopleView({
       onResolveToast?.(tid, "Failed to update cluster visibility", "error");
       if (!onResolveToast) onNotify("Failed to update cluster visibility", "error");
     } finally {
-      setMerging(false);
+      setHidingSelected(false);
+    }
+  }
+
+  async function handleRunMergeByName() {
+    if (mergingByName) return;
+    setMergingByName(true);
+    try {
+      await onMergeByName();
+    } finally {
+      setMergingByName(false);
     }
   }
 
@@ -300,15 +312,20 @@ export function PeopleView({
           {hasDuplicateNames && (
             <button
               type="button"
-              onClick={onMergeByName}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer transition-transform active:scale-95"
+              disabled={mergingByName}
+              onClick={handleRunMergeByName}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer transition-transform active:scale-95 disabled:opacity-65 disabled:cursor-wait"
               style={{
                 backgroundColor: "var(--md-tertiary-container)",
                 color: "var(--md-on-tertiary-container)",
               }}
             >
-              <Icon name="merge" size={17} />
-              <span>Merge Same Names</span>
+              <Icon
+                name={mergingByName ? "progress_activity" : "merge"}
+                size={17}
+                className={mergingByName ? "animate-spin" : ""}
+              />
+              <span>{mergingByName ? "Merging..." : "Merge Same Names"}</span>
             </button>
           )}
 
@@ -465,16 +482,20 @@ export function PeopleView({
 
             <button
               type="button"
-              disabled={merging}
+              disabled={merging || hidingSelected}
               onClick={handleHideSelected}
-              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-medium cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-medium cursor-pointer disabled:opacity-65 disabled:cursor-wait"
               style={{
                 backgroundColor: "var(--md-secondary-container)",
                 color: "var(--md-on-secondary-container)",
               }}
             >
-              <Icon name="visibility_off" size={17} />
-              <span>Toggle Hide</span>
+              <Icon
+                name={hidingSelected ? "progress_activity" : "visibility_off"}
+                size={17}
+                className={hidingSelected ? "animate-spin" : ""}
+              />
+              <span>{hidingSelected ? "Updating..." : "Toggle Hide"}</span>
             </button>
 
             <button

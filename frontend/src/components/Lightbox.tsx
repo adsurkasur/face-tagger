@@ -22,7 +22,7 @@ interface LightboxProps {
   ) => void;
   onDataChanged: () => void;
   onToggleFavorite?: (item: PhotoItem) => void;
-  onMoveToTrash?: (item: PhotoItem) => void;
+  onMoveToTrash?: (item: PhotoItem) => void | Promise<void>;
 }
 
 const SLIDE_VARIANTS = {
@@ -95,6 +95,9 @@ export function Lightbox({
   const [editingClusterId, setEditingClusterId] = useState<number | null>(null);
   const [labelDraft, setLabelDraft] = useState("");
   const [savingLabel, setSavingLabel] = useState(false);
+  const [copyingImage, setCopyingImage] = useState(false);
+  const [revealing, setRevealing] = useState(false);
+  const [trashing, setTrashing] = useState(false);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   // Lock page scroll on both <html> and <body> while Lightbox is open so wheel events never scroll background
@@ -311,18 +314,21 @@ export function Lightbox({
   }
 
   async function handleCopyImage() {
+    if (copyingImage) return;
+    const img = hiResImgRef.current;
+    if (!img || !img.complete || img.naturalWidth === 0) {
+      onNotify("Image not ready yet", "info");
+      return;
+    }
+    setCopyingImage(true);
+    const tid = onNotify("Copying image to clipboard...", "loading");
     try {
-      const img = hiResImgRef.current;
-      if (!img || !img.complete || img.naturalWidth === 0) {
-        onNotify("Image not ready yet", "info");
-        return;
-      }
       const canvas = document.createElement("canvas");
       canvas.width = img.naturalWidth;
       canvas.height = img.naturalHeight;
       const ctx = canvas.getContext("2d");
       if (!ctx) {
-        onNotify("Canvas not supported", "error");
+        onResolveToast(tid, "Canvas not supported", "error");
         return;
       }
       ctx.drawImage(img, 0, 0);
@@ -330,13 +336,15 @@ export function Lightbox({
         canvas.toBlob(resolve, "image/png")
       );
       if (!blob) {
-        onNotify("Failed to encode image", "error");
+        onResolveToast(tid, "Failed to encode image", "error");
         return;
       }
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-      onNotify("Image copied to clipboard", "success");
+      onResolveToast(tid, "Image copied to clipboard", "success");
     } catch {
-      onNotify("Copy failed — try right-clicking the photo", "error");
+      onResolveToast(tid, "Copy failed — try right-clicking the photo", "error");
+    } finally {
+      setCopyingImage(false);
     }
   }
 
@@ -350,6 +358,8 @@ export function Lightbox({
   }
 
   async function handleReveal() {
+    if (revealing) return;
+    setRevealing(true);
     const tid = onNotify(`Opening ${fileManagerName}...`, "loading");
     try {
       const res = await api.revealPhoto(item.photo_id);
@@ -360,6 +370,18 @@ export function Lightbox({
       );
     } catch {
       onResolveToast(tid, `Could not open ${fileManagerName}`, "error");
+    } finally {
+      setRevealing(false);
+    }
+  }
+
+  async function handleTrashClick() {
+    if (!onMoveToTrash || trashing) return;
+    setTrashing(true);
+    try {
+      await onMoveToTrash(item);
+    } finally {
+      setTrashing(false);
     }
   }
 
@@ -483,11 +505,16 @@ export function Lightbox({
           {onMoveToTrash && (
             <button
               type="button"
-              onClick={() => onMoveToTrash(item)}
-              className="w-9 h-9 rounded-full flex items-center justify-center bg-white/12 hover:bg-red-500/75 cursor-pointer transition-colors"
-              data-tooltip="Move to Trash"
+              disabled={trashing}
+              onClick={handleTrashClick}
+              className="w-9 h-9 rounded-full flex items-center justify-center bg-white/12 hover:bg-red-500/75 cursor-pointer transition-colors disabled:opacity-60 disabled:cursor-wait"
+              data-tooltip={trashing ? "Moving to Trash..." : "Move to Trash"}
             >
-              <Icon name="delete" size={20} />
+              <Icon
+                name={trashing ? "progress_activity" : "delete"}
+                size={20}
+                className={trashing ? "animate-spin" : ""}
+              />
             </button>
           )}
 
@@ -946,15 +973,20 @@ export function Lightbox({
                 {!isVideo && (
                   <button
                     type="button"
+                    disabled={copyingImage}
                     onClick={handleCopyImage}
-                    className="w-full py-2.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="w-full py-2.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-65 disabled:cursor-wait"
                     style={{
                       backgroundColor: "var(--md-tertiary-container)",
                       color: "var(--md-on-tertiary-container)",
                     }}
                   >
-                    <Icon name="image" size={16} />
-                    <span>Copy Image</span>
+                    <Icon
+                      name={copyingImage ? "progress_activity" : "image"}
+                      size={16}
+                      className={copyingImage ? "animate-spin" : ""}
+                    />
+                    <span>{copyingImage ? "Copying..." : "Copy Image"}</span>
                   </button>
                 )}
                 <button
@@ -971,15 +1003,20 @@ export function Lightbox({
                 </button>
                 <button
                   type="button"
+                  disabled={revealing}
                   onClick={handleReveal}
-                  className="w-full py-2.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full py-2.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-65 disabled:cursor-wait"
                   style={{
                     backgroundColor: "var(--md-primary)",
                     color: "var(--md-on-primary)",
                   }}
                 >
-                  <Icon name="folder_open" size={16} />
-                  <span>{fileManagerLabel}</span>
+                  <Icon
+                    name={revealing ? "progress_activity" : "folder_open"}
+                    size={16}
+                    className={revealing ? "animate-spin" : ""}
+                  />
+                  <span>{revealing ? "Opening..." : fileManagerLabel}</span>
                 </button>
               </div>
             </motion.aside>

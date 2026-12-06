@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import io
 import json
 from pathlib import Path
+import tempfile
 import zipfile
 
 from fastapi import APIRouter, HTTPException
@@ -484,25 +485,46 @@ def api_export_album_zip(album_id: int):
     conn.close()
 
     safe_name = "".join(c if c.isalnum() or c in ("-", "_", " ") else "_" for c in alb["name"]).strip() or f"album_{album_id}"
-    buf = io.BytesIO()
+    tmp = tempfile.SpooledTemporaryFile(max_size=64 * 1024 * 1024)
     used_names: set[str] = set()
-    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_STORED) as zf:
-        for r in rows:
-            p = Path(r["path"])
-            if not p.exists():
-                continue
-            arc = p.name
-            idx = 2
-            while arc in used_names:
-                arc = f"{p.stem} ({idx}){p.suffix}"
-                idx += 1
-            used_names.add(arc)
-            zf.write(str(p), arcname=arc)
-    buf.seek(0)
+    try:
+        with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_STORED) as zf:
+            for r in rows:
+                p = Path(r["path"])
+                if not p.exists():
+                    continue
+                arc = p.name
+                idx = 2
+                while arc in used_names:
+                    arc = f"{p.stem} ({idx}){p.suffix}"
+                    idx += 1
+                used_names.add(arc)
+                zf.write(str(p), arcname=arc)
+        tmp.seek(0, 2)
+        total_size = tmp.tell()
+        tmp.seek(0)
+    except Exception:
+        tmp.close()
+        raise
+
+    def _iter_chunks():
+        try:
+            while True:
+                chunk = tmp.read(256 * 1024)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            tmp.close()
+
     return StreamingResponse(
-        buf,
+        _iter_chunks(),
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{safe_name}.zip"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}.zip"',
+            "Content-Length": str(total_size),
+            "X-Item-Count": str(len(used_names)),
+        },
     )
 
 

@@ -204,9 +204,26 @@ export function PersonDetailView({
 
   if (!detail) {
     return (
-      <div className="px-4 md:px-8 py-12 text-sm flex items-center gap-2" style={{ color: "var(--md-on-surface-variant)" }}>
-        <Icon name="progress_activity" size={18} className="animate-spin" />
-        <span>Loading person details...</span>
+      <div className="px-4 md:px-8 pb-20 space-y-6">
+        <div
+          className="rounded-3xl p-5 flex items-center gap-5"
+          style={{ backgroundColor: "var(--md-surface-container)" }}
+        >
+          <div className="w-24 h-24 rounded-3xl shrink-0 ft-skeleton" />
+          <div className="flex-1 space-y-2.5">
+            <div className="inline-flex items-center gap-2 text-xs font-medium" style={{ color: "var(--md-on-surface-variant)" }}>
+              <Icon name="progress_activity" size={15} className="animate-spin" />
+              <span>Loading person details...</span>
+            </div>
+            <div className="h-6 w-48 rounded-full ft-skeleton" />
+            <div className="h-3.5 w-36 rounded-full ft-skeleton" />
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {Array.from({ length: 10 }).map((_, i) => (
+            <div key={i} className="w-36 sm:w-44 h-36 sm:h-44 rounded-xl ft-skeleton" />
+          ))}
+        </div>
       </div>
     );
   }

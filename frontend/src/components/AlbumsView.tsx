@@ -2,6 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { api } from "../api";
 import { useItemSelection } from "../hooks/useItemSelection";
+import {
+  downloadFileWithProgress,
+  formatDownloadBytes,
+  type DownloadProgress,
+} from "../lib/download";
 import { BANNER_ANIMATE, BANNER_EXIT, BANNER_INITIAL, M3_SPRING } from "../lib/motion";
 import type { AlbumSummary, LabelSummary, ToastTone } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -45,8 +50,9 @@ export function AlbumsView({
 }: AlbumsViewProps) {
   const [createKind, setCreateKind] = useState<"soft" | "smart_person" | null>(null);
   const [confirmDeleteIds, setConfirmDeleteIds] = useState<number[] | null>(null);
-  const [busyAction, setBusyAction] = useState<"sync" | "delete" | null>(null);
+  const [busyAction, setBusyAction] = useState<"sync" | "delete" | "zip" | null>(null);
   const [busyMessage, setBusyMessage] = useState("");
+  const [zipProgress, setZipProgress] = useState<DownloadProgress | null>(null);
   const busy = busyAction !== null;
 
   const smartAlbums = useMemo(
@@ -141,6 +147,40 @@ export function AlbumsView({
     }
   }
 
+  async function handleDownloadZip(album: AlbumSummary) {
+    if (busy) return;
+    setBusyAction("zip");
+    setZipProgress({ phase: "packaging", loaded: 0, total: 0, percent: null });
+    setBusyMessage(`Packaging "${album.name}.zip" (${album.item_count} item(s))...`);
+    const tid = onNotify(`Packaging "${album.name}.zip"...`, "loading");
+    try {
+      const result = await downloadFileWithProgress(
+        `/api/albums/${album.id}/export-zip`,
+        `${album.name}.zip`,
+        (prog) => {
+          setZipProgress(prog);
+          if (prog.phase === "downloading") {
+            const pctStr =
+              prog.percent !== null ? `${prog.percent}%` : formatDownloadBytes(prog.loaded);
+            setBusyMessage(`Downloading "${album.name}.zip" (${pctStr})...`);
+          }
+        }
+      );
+      onResolveToast(
+        tid,
+        `Downloaded "${result.filename}" (${formatDownloadBytes(result.sizeBytes)})`,
+        "success",
+        3800
+      );
+    } catch {
+      onResolveToast(tid, "Failed to export album ZIP", "error");
+    } finally {
+      setBusyAction(null);
+      setZipProgress(null);
+      setBusyMessage("");
+    }
+  }
+
   const singleZipTarget =
     selectedAlbums.length === 1 && selectedAlbums[0].item_count > 0
       ? selectedAlbums[0]
@@ -201,11 +241,37 @@ export function AlbumsView({
               border: "1px solid var(--md-outline-variant)",
             }}
           >
-            <div className="flex items-center gap-2.5 text-xs font-medium">
-              <Icon name="progress_activity" size={17} className="animate-spin shrink-0" />
-              <span>{busyMessage}</span>
+            <div className="flex items-center justify-between gap-2.5 text-xs font-medium">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Icon name="progress_activity" size={17} className="animate-spin shrink-0" />
+                <span className="truncate">{busyMessage}</span>
+              </div>
+              {busyAction === "zip" &&
+                zipProgress?.percent !== null &&
+                zipProgress?.percent !== undefined && (
+                  <span className="mono text-[11px] shrink-0" style={{ color: "var(--md-primary)" }}>
+                    {zipProgress.percent}%
+                  </span>
+                )}
             </div>
-            <div className="h-1.5 w-full rounded-full overflow-hidden ft-skeleton" />
+            {busyAction === "zip" &&
+            zipProgress?.percent !== null &&
+            zipProgress?.percent !== undefined ? (
+              <div
+                className="h-1.5 w-full rounded-full overflow-hidden"
+                style={{ backgroundColor: "var(--md-surface-container)" }}
+              >
+                <div
+                  className="h-full rounded-full transition-[width] duration-150 ease-out"
+                  style={{
+                    width: `${zipProgress.percent}%`,
+                    backgroundColor: "var(--md-primary)",
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="h-1.5 w-full rounded-full overflow-hidden ft-skeleton" />
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -378,20 +444,29 @@ export function AlbumsView({
             )}
 
             {singleZipTarget && (
-              <a
-                href={`/api/albums/${singleZipTarget.id}/export-zip`}
-                onClick={() =>
-                  onNotify(`Preparing ZIP archive for "${singleZipTarget.name}"...`, "info", 2600)
-                }
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap"
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleDownloadZip(singleZipTarget)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-65 disabled:cursor-wait"
                 style={{
                   backgroundColor: "var(--md-secondary-container)",
                   color: "var(--md-on-secondary-container)",
                 }}
               >
-                <Icon name="folder_zip" size={15} />
-                <span>Download ZIP</span>
-              </a>
+                <Icon
+                  name={busyAction === "zip" ? "progress_activity" : "folder_zip"}
+                  size={15}
+                  className={busyAction === "zip" ? "animate-spin" : ""}
+                />
+                <span>
+                  {busyAction === "zip"
+                    ? zipProgress?.percent !== null && zipProgress?.percent !== undefined
+                      ? `${zipProgress.percent}%`
+                      : "Zipping..."
+                    : "Download ZIP"}
+                </span>
+              </button>
             )}
 
             <button

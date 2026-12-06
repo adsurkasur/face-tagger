@@ -5,6 +5,7 @@ import { Icon } from "./Icon";
 
 interface TopSearchBarProps {
   query: string;
+  searching?: boolean;
   onChangeQuery: (q: string) => void;
   selectedLabels: string[];
   onToggleLabel: (label: string) => void;
@@ -17,6 +18,7 @@ const SMART_HINTS = ["favorite", "video", "motion", "face", "2025", "2024"];
 
 export function TopSearchBar({
   query,
+  searching = false,
   onChangeQuery,
   selectedLabels,
   onToggleLabel,
@@ -38,7 +40,11 @@ export function TopSearchBar({
               boxShadow: focused ? "0 0 0 2px var(--md-primary)" : "none",
             }}
           >
-            <Icon name="search" size={20} className="shrink-0" />
+            <Icon
+              name={searching ? "progress_activity" : "search"}
+              size={20}
+              className={`shrink-0 ${searching ? "animate-spin" : ""}`}
+            />
             <input
               type="text"
               value={query}

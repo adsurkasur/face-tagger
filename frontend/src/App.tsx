@@ -667,6 +667,7 @@ export function App() {
       <main className="flex-1 min-w-0 flex flex-col">
         <TopSearchBar
           query={query}
+          searching={loadingTimeline && query.trim().length > 0}
           onChangeQuery={(q) => {
             setQuery(q);
             if (activeTab !== "photos") setActiveTab("photos");
