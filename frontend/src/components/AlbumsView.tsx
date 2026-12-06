@@ -11,6 +11,7 @@ import { Icon } from "./Icon";
 interface AlbumsViewProps {
   albums: AlbumSummary[];
   labels: LabelSummary[];
+  loading?: boolean;
   modalOpen?: boolean;
   onOpenAlbum: (albumId: number) => void;
   onRefresh: () => Promise<void>;
@@ -34,6 +35,7 @@ function getSmartBadgeLabel(album: AlbumSummary): string {
 export function AlbumsView({
   albums,
   labels,
+  loading = false,
   modalOpen = false,
   onOpenAlbum,
   onRefresh,
@@ -208,7 +210,35 @@ export function AlbumsView({
         )}
       </AnimatePresence>
 
-      {albums.length === 0 ? (
+      {loading && albums.length === 0 ? (
+        <div className="space-y-4">
+          <div
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium"
+            style={{
+              backgroundColor: "var(--md-surface-container)",
+              color: "var(--md-on-surface-variant)",
+            }}
+          >
+            <Icon name="progress_activity" size={15} className="animate-spin" />
+            <span>Loading albums...</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div
+                key={i}
+                className="rounded-3xl overflow-hidden flex flex-col"
+                style={{ backgroundColor: "var(--md-surface-container)" }}
+              >
+                <div className="aspect-[16/10] w-full ft-skeleton" />
+                <div className="p-3.5 space-y-2">
+                  <div className="h-4 w-2/3 rounded-full ft-skeleton" />
+                  <div className="h-3 w-1/3 rounded-full ft-skeleton" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : albums.length === 0 ? (
         <div
           className="rounded-3xl p-10 text-center space-y-2"
           style={{ backgroundColor: "var(--md-surface-container)" }}
@@ -380,7 +410,7 @@ export function AlbumsView({
               onClick={selection.clearSelection}
               className="w-7 h-7 rounded-full flex items-center justify-center cursor-pointer"
               style={{ color: "var(--md-on-surface-variant)" }}
-              title="Clear selection (Esc)"
+              data-tooltip="Clear selection (Esc)"
             >
               <Icon name="close" size={16} />
             </button>
@@ -510,7 +540,7 @@ function AlbumCard({
             e.stopPropagation();
             onToggleSelect(e);
           }}
-          title={selected ? "Deselect album" : "Select album"}
+          data-tooltip={selected ? "Deselect album" : "Select album"}
           aria-label={selected ? "Deselect album" : "Select album"}
           className={`absolute top-2.5 left-2.5 z-10 w-6 h-6 rounded-full flex items-center justify-center cursor-pointer transition-all duration-150 ${
             selected

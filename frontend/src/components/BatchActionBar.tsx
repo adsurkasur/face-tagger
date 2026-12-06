@@ -60,7 +60,7 @@ export function BatchActionBar({
                 backgroundColor: "var(--md-surface-container)",
                 color: "var(--md-on-surface)",
               }}
-              title="Select all loaded items (Ctrl+A)"
+              data-tooltip="Select all loaded items (Ctrl+A)"
             >
               All ({totalCount})
             </button>
@@ -75,7 +75,7 @@ export function BatchActionBar({
                 backgroundColor: "var(--md-secondary-container)",
                 color: "var(--md-on-secondary-container)",
               }}
-              title={allSelectedFavorited ? "Remove from Favorites (S)" : "Add to Favorites (S)"}
+              data-tooltip={allSelectedFavorited ? "Remove from Favorites (S)" : "Add to Favorites (S)"}
             >
               <Icon
                 name="star"
@@ -97,7 +97,7 @@ export function BatchActionBar({
                 backgroundColor: "var(--md-secondary-container)",
                 color: "var(--md-on-secondary-container)",
               }}
-              title="Add to Soft Album (A)"
+              data-tooltip="Add to Soft Album (A)"
             >
               <Icon name="photo_album" size={15} />
               <span className="hidden sm:inline">Album</span>
@@ -113,7 +113,7 @@ export function BatchActionBar({
                 backgroundColor: "var(--md-primary)",
                 color: "var(--md-on-primary)",
               }}
-              title="Move, Copy, or Hardlink files into a folder"
+              data-tooltip="Move, Copy, or Hardlink files into a folder"
             >
               <Icon name="drive_file_move" size={15} />
               <span className="hidden sm:inline">Organize Folder</span>
@@ -129,7 +129,7 @@ export function BatchActionBar({
                 backgroundColor: "var(--md-tertiary-container)",
                 color: "var(--md-on-tertiary-container)",
               }}
-              title="Remove selected photos from this album (keeps disk file)"
+              data-tooltip="Remove selected photos from this album (keeps disk file)"
             >
               <Icon name="playlist_remove" size={15} />
               <span className="hidden sm:inline">Remove</span>
@@ -141,7 +141,7 @@ export function BatchActionBar({
               type="button"
               onClick={onTrash}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap bg-red-500/20 text-red-400 hover:bg-red-500/30"
-              title="Move to Trash (Del)"
+              data-tooltip="Move to Trash (Del)"
             >
               <Icon name="delete" size={15} />
               <span className="hidden sm:inline">Trash</span>
@@ -153,7 +153,7 @@ export function BatchActionBar({
             onClick={onClear}
             className="w-7 h-7 rounded-full flex items-center justify-center cursor-pointer"
             style={{ color: "var(--md-on-surface-variant)" }}
-            title="Clear selection (Esc)"
+            data-tooltip="Clear selection (Esc)"
           >
             <Icon name="close" size={16} />
           </button>

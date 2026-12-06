@@ -219,7 +219,7 @@ export function AlbumDetailView({
             onClick={onBack}
             className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-50"
             style={{ backgroundColor: "var(--md-surface-high)" }}
-            title="Back to Albums"
+            data-tooltip="Back to Albums"
           >
             <Icon name="arrow_back" size={20} />
           </button>

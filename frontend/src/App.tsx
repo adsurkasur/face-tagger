@@ -14,6 +14,7 @@ import { PersonDetailView } from "./components/PersonDetailView";
 import { TimelineView } from "./components/TimelineView";
 import { ToastStack } from "./components/ToastStack";
 import { ToolsView } from "./components/ToolsView";
+import { TooltipLayer } from "./components/TooltipLayer";
 import { TopSearchBar } from "./components/TopSearchBar";
 import { TrashView } from "./components/TrashView";
 import type {
@@ -75,6 +76,7 @@ export function App() {
   const [availableLabels, setAvailableLabels] = useState<LabelSummary[]>([]);
   const [albums, setAlbums] = useState<AlbumSummary[]>([]);
   const [trashData, setTrashData] = useState<TrashResponse | null>(null);
+  const [loadingMetadata, setLoadingMetadata] = useState(true);
 
   const [query, setQuery] = useState("");
   const [selectedLabels, setSelectedLabels] = useState<string[]>([]);
@@ -84,7 +86,7 @@ export function App() {
   const [timelineTotal, setTimelineTotal] = useState(0);
   const [timelinePage, setTimelinePage] = useState(1);
   const [timelinePages, setTimelinePages] = useState(1);
-  const [loadingTimeline, setLoadingTimeline] = useState(false);
+  const [loadingTimeline, setLoadingTimeline] = useState(true);
 
   const [lbItems, setLbItems] = useState<PhotoItem[] | null>(null);
   const [lbIndex, setLbIndex] = useState(0);
@@ -303,20 +305,19 @@ export function App() {
   }
 
   const refreshMetadata = useCallback(async () => {
-    const [s, c, f, l, a, t] = await Promise.all([
-      api.stats(),
-      api.clusters(showHidden),
-      api.folders(),
-      api.labels(),
-      api.albums(),
-      api.trash(),
-    ]);
-    setStats(s);
-    setClusters(c);
-    setFolders(f);
-    setAvailableLabels(l);
-    setAlbums(a);
-    setTrashData(t);
+    setLoadingMetadata(true);
+    try {
+      await Promise.allSettled([
+        api.stats().then(setStats),
+        api.clusters(showHidden).then(setClusters),
+        api.folders().then(setFolders),
+        api.labels().then(setAvailableLabels),
+        api.albums().then(setAlbums),
+        api.trash().then(setTrashData),
+      ]);
+    } finally {
+      setLoadingMetadata(false);
+    }
   }, [showHidden]);
 
   useEffect(() => {
@@ -721,6 +722,7 @@ export function App() {
             {activeTab === "people" && selectedClusterId === null && (
               <PeopleView
                 clusters={clusters}
+                loading={loadingMetadata}
                 showHidden={showHidden}
                 onToggleShowHidden={setShowHidden}
                 onOpenPerson={(cid) => {
@@ -790,6 +792,7 @@ export function App() {
                 <AlbumsView
                   albums={albums}
                   labels={availableLabels}
+                  loading={loadingMetadata}
                   modalOpen={Boolean(lbItems || modalAddAlbumIds || modalOrganizeIds)}
                   onOpenAlbum={(aid) => {
                     setSelectedAlbumId(aid);
@@ -833,6 +836,7 @@ export function App() {
             {activeTab === "folders" && (
               <FoldersView
                 folders={folders}
+                loading={loadingMetadata}
                 onOpenFolder={(folderPath) => {
                   setActiveFolder(folderPath);
                   setActiveTab("photos");
@@ -841,18 +845,29 @@ export function App() {
               />
             )}
 
-            {activeTab === "trash" && trashData && (
+            {activeTab === "trash" && (
               <div className="px-4 md:px-8 pb-28 md:pb-16">
-                <TrashView
-                  trash={trashData}
-                  lightboxOpen={Boolean(lbItems)}
-                  onOpenPhoto={openLightbox}
-                  onRefresh={async () => {
-                    await Promise.all([refreshMetadata(), loadTimeline(1, false)]);
-                  }}
-                  onNotify={notify}
-                  onResolveToast={resolveToast}
-                />
+                {trashData ? (
+                  <TrashView
+                    trash={trashData}
+                    lightboxOpen={Boolean(lbItems)}
+                    onOpenPhoto={openLightbox}
+                    onRefresh={async () => {
+                      await Promise.all([refreshMetadata(), loadTimeline(1, false)]);
+                    }}
+                    onNotify={notify}
+                    onResolveToast={resolveToast}
+                  />
+                ) : (
+                  <div className="space-y-4">
+                    <div className="h-24 rounded-3xl ft-skeleton" />
+                    <div className="flex flex-wrap gap-2.5">
+                      {Array.from({ length: 8 }).map((_, i) => (
+                        <div key={i} className="w-40 h-40 rounded-xl ft-skeleton" />
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -943,6 +958,7 @@ export function App() {
       </AnimatePresence>
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      <TooltipLayer />
     </div>
   );
 }

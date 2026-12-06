@@ -33,7 +33,7 @@ export function BackToTopButton({ hidden = false, elevated = false }: BackToTopB
           whileTap={{ scale: 0.92 }}
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
           aria-label="Back to top"
-          title="Back to top"
+          data-tooltip="Back to top"
           className={`fixed right-4 md:right-6 z-30 w-10 h-10 rounded-full flex items-center justify-center shadow-lg cursor-pointer transition-[bottom] duration-200 ${
             elevated ? "bottom-36 md:bottom-20" : "bottom-24 md:bottom-6"
           }`}

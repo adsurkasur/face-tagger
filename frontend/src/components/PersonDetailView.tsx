@@ -296,7 +296,7 @@ export function PersonDetailView({
                 backgroundColor: "var(--md-secondary-container)",
                 color: "var(--md-on-secondary-container)",
               }}
-              title="Create an auto-updating Smart Album for this person"
+              data-tooltip="Create an auto-updating Smart Album for this person"
             >
               <Icon
                 name={creatingSmartAlbum ? "progress_activity" : "auto_awesome"}
@@ -484,7 +484,7 @@ export function PersonDetailView({
                         type="button"
                         disabled={busyFaceId !== null}
                         onClick={() => handleSetCover(f.face_id)}
-                        title="Set as avatar cover"
+                        data-tooltip="Set as avatar cover"
                         className="flex-1 py-1 rounded-lg text-[11px] font-medium cursor-pointer flex items-center justify-center gap-1 disabled:opacity-55"
                         style={{
                           backgroundColor: "var(--md-surface-high)",
@@ -502,7 +502,7 @@ export function PersonDetailView({
                         type="button"
                         disabled={busyFaceId !== null}
                         onClick={() => handleRemoveFace(f.face_id)}
-                        title="Remove wrong face from cluster"
+                        data-tooltip="Remove wrong face from cluster"
                         className="p-1 rounded-lg cursor-pointer disabled:opacity-55"
                         style={{
                           backgroundColor: "var(--md-error-container)",

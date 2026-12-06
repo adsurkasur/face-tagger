@@ -6,6 +6,7 @@ import { NameInput } from "./NameInput";
 
 interface PeopleViewProps {
   clusters: ClusterItem[];
+  loading?: boolean;
   showHidden: boolean;
   onToggleShowHidden: (val: boolean) => void;
   onOpenPerson: (clusterId: number) => void;
@@ -25,6 +26,7 @@ interface PeopleViewProps {
 
 export function PeopleView({
   clusters,
+  loading = false,
   showHidden,
   onToggleShowHidden,
   onOpenPerson,
@@ -152,17 +154,8 @@ export function PeopleView({
     const isJustSaved = justSavedCid === c.cluster_id;
 
     return (
-      <motion.div
+      <div
         key={c.cluster_id}
-        layout
-        initial={{ opacity: 0, scale: 0.94 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.92 }}
-        transition={{
-          layout: { type: "spring", stiffness: 360, damping: 32 },
-          duration: 0.2,
-          ease: [0.2, 0, 0, 1],
-        }}
         className="group flex flex-col items-center text-center"
       >
         <button
@@ -250,7 +243,7 @@ export function PeopleView({
                     backgroundColor: "var(--md-primary)",
                     color: "var(--md-on-primary)",
                   }}
-                  title="Save name"
+                  data-tooltip="Save name"
                 >
                   <Icon
                     name={isSaving ? "progress_activity" : "check"}
@@ -273,7 +266,7 @@ export function PeopleView({
                   color: hasName ? "var(--md-on-surface)" : "var(--md-primary)",
                   backgroundColor: hasName ? "transparent" : "var(--md-surface-container)",
                 }}
-                title={selectMode ? undefined : "Click to name directly"}
+                data-tooltip={selectMode ? undefined : "Click to name directly"}
               >
                 <span className="truncate">
                   {hasName ? c.label : `Add name #${c.cluster_id}`}
@@ -289,7 +282,7 @@ export function PeopleView({
             )}
           </AnimatePresence>
         </div>
-      </motion.div>
+      </div>
     );
   }
 
@@ -359,45 +352,81 @@ export function PeopleView({
         </div>
       </div>
 
-      {named.length > 0 && (
-        <section className="mb-9">
-          <h2 className="text-sm font-semibold mb-4" style={{ color: "var(--md-primary)" }}>
-            Named ({named.length})
-          </h2>
-          <motion.div layout className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-4 sm:gap-6">
-            <AnimatePresence>{named.map(renderAvatarCard)}</AnimatePresence>
-          </motion.div>
-        </section>
-      )}
-
-      {unnamed.length > 0 && (
-        <section className="mb-9">
-          <h2 className="text-sm font-semibold mb-4" style={{ color: "var(--md-on-surface-variant)" }}>
-            Needs a name ({unnamed.length})
-          </h2>
-          <motion.div layout className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-4 sm:gap-6">
-            <AnimatePresence>{unnamed.map(renderAvatarCard)}</AnimatePresence>
-          </motion.div>
-        </section>
-      )}
-
-      <AnimatePresence>
-        {showHidden && hidden.length > 0 && (
-          <motion.section
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 0.78, y: 0 }}
-            exit={{ opacity: 0, y: 10 }}
-            className="mb-9"
+      {loading && clusters.length === 0 ? (
+        <div className="space-y-5">
+          <div
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium"
+            style={{
+              backgroundColor: "var(--md-surface-container)",
+              color: "var(--md-on-surface-variant)",
+            }}
           >
-            <h2 className="text-sm font-semibold mb-4" style={{ color: "var(--md-on-surface-variant)" }}>
-              Hidden ({hidden.length})
-            </h2>
-            <motion.div layout className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-4 sm:gap-6">
-              <AnimatePresence>{hidden.map(renderAvatarCard)}</AnimatePresence>
-            </motion.div>
-          </motion.section>
-        )}
-      </AnimatePresence>
+            <Icon name="progress_activity" size={15} className="animate-spin" />
+            <span>Loading people...</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-4 sm:gap-6">
+            {Array.from({ length: 14 }).map((_, idx) => (
+              <div key={idx} className="flex flex-col items-center gap-2.5">
+                <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-[28px] ft-skeleton" />
+                <div className="h-4 w-20 rounded-full ft-skeleton" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : clusters.length === 0 ? (
+        <div
+          className="rounded-3xl p-10 text-center space-y-2"
+          style={{ backgroundColor: "var(--md-surface-container)" }}
+        >
+          <Icon name="face" size={40} className="opacity-55 mx-auto" />
+          <div className="text-base font-semibold">No face clusters found</div>
+          <p className="text-xs max-w-md mx-auto" style={{ color: "var(--md-on-surface-variant)" }}>
+            Scan your media library and run clustering to discover people.
+          </p>
+        </div>
+      ) : (
+        <>
+          {named.length > 0 && (
+            <section className="mb-9">
+              <h2 className="text-sm font-semibold mb-4" style={{ color: "var(--md-primary)" }}>
+                Named ({named.length})
+              </h2>
+              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-4 sm:gap-6">
+                {named.map(renderAvatarCard)}
+              </div>
+            </section>
+          )}
+
+          {unnamed.length > 0 && (
+            <section className="mb-9">
+              <h2 className="text-sm font-semibold mb-4" style={{ color: "var(--md-on-surface-variant)" }}>
+                Needs a name ({unnamed.length})
+              </h2>
+              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-4 sm:gap-6">
+                {unnamed.map(renderAvatarCard)}
+              </div>
+            </section>
+          )}
+
+          <AnimatePresence>
+            {showHidden && hidden.length > 0 && (
+              <motion.section
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 0.78, y: 0 }}
+                exit={{ opacity: 0, y: 10 }}
+                className="mb-9"
+              >
+                <h2 className="text-sm font-semibold mb-4" style={{ color: "var(--md-on-surface-variant)" }}>
+                  Hidden ({hidden.length})
+                </h2>
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-4 sm:gap-6">
+                  {hidden.map(renderAvatarCard)}
+                </div>
+              </motion.section>
+            )}
+          </AnimatePresence>
+        </>
+      )}
 
       <AnimatePresence>
         {selectMode && selectedIds.length > 0 && (
@@ -452,7 +481,7 @@ export function PeopleView({
               type="button"
               onClick={() => setSelectedIds([])}
               className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
-              title="Clear selection"
+              data-tooltip="Clear selection"
             >
               <Icon name="close" size={18} />
             </button>

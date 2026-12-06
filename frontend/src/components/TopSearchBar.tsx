@@ -60,7 +60,7 @@ export function TopSearchBar({
                   onClick={onClearFilters}
                   className="w-7 h-7 rounded-full flex items-center justify-center cursor-pointer"
                   style={{ color: "var(--md-on-surface-variant)" }}
-                  title="Clear filters"
+                  data-tooltip="Clear filters"
                 >
                   <Icon name="close" size={18} />
                 </motion.button>

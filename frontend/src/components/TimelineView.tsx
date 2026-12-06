@@ -195,7 +195,7 @@ export function TimelineView({
           <div
             className="inline-flex items-center p-1 rounded-full gap-0.5"
             style={{ backgroundColor: "var(--md-surface-container)" }}
-            title="Gallery Zoom (Ctrl + Scroll over grid)"
+            data-tooltip="Gallery Zoom (Ctrl + Scroll over grid)"
           >
             <button
               type="button"
@@ -203,7 +203,7 @@ export function TimelineView({
               onClick={() => curZoomIdx > 0 && onChangeZoom(ZOOM_ORDER[curZoomIdx - 1])}
               className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:cursor-default"
               style={{ color: "var(--md-on-surface-variant)" }}
-              title="Zoom out"
+              data-tooltip="Zoom out"
               aria-label="Zoom out gallery"
             >
               <Icon name="remove" size={15} />
@@ -246,7 +246,7 @@ export function TimelineView({
               }
               className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:cursor-default"
               style={{ color: "var(--md-on-surface-variant)" }}
-              title="Zoom in"
+              data-tooltip="Zoom in"
               aria-label="Zoom in gallery"
             >
               <Icon name="add" size={15} />
@@ -302,6 +302,34 @@ export function TimelineView({
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
         >
+          {/* Initial Loading Skeleton State */}
+          {loading && items.length === 0 && (
+            <div className="space-y-4">
+              <div
+                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium"
+                style={{
+                  backgroundColor: "var(--md-surface-container)",
+                  color: "var(--md-on-surface-variant)",
+                }}
+              >
+                <Icon name="progress_activity" size={15} className="animate-spin" />
+                <span>Loading gallery...</span>
+              </div>
+              <div className="h-7 w-28 rounded-full ft-skeleton" />
+              <div className="flex flex-wrap gap-2">
+                {[1.33, 0.75, 1.5, 1.0, 0.8, 1.33, 1.77, 0.75, 1.33, 1.25, 0.75, 1.5, 1.33, 0.85, 1.6, 1.0, 1.33, 0.75].map(
+                  (ratio, i) => (
+                    <div
+                      key={i}
+                      className="ft-tile rounded-xl ft-skeleton"
+                      style={{ "--tile-ratio": ratio } as React.CSSProperties}
+                    />
+                  )
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Empty State */}
           {!loading && items.length === 0 && (
             <motion.div

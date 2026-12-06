@@ -142,7 +142,7 @@ export function PhotoTile({
             e.stopPropagation();
             onToggleSelect(e);
           }}
-          title={selected ? "Deselect" : "Select"}
+          data-tooltip={selected ? "Deselect" : "Select"}
           aria-label={selected ? "Deselect item" : "Select item"}
           className={`absolute top-2 left-2 z-10 w-6 h-6 rounded-full flex items-center justify-center cursor-pointer transition-all duration-150 ${
             selected
@@ -175,7 +175,7 @@ export function PhotoTile({
               e.stopPropagation();
               onToggleFavorite(e);
             }}
-            title={item.is_favorite ? "Remove from Favorites" : "Add to Favorites"}
+            data-tooltip={item.is_favorite ? "Remove from Favorites" : "Add to Favorites"}
             aria-label={item.is_favorite ? "Remove favorite" : "Mark favorite"}
             className={`w-6 h-6 rounded-full flex items-center justify-center cursor-pointer transition-all duration-150 ${
               item.is_favorite
@@ -197,7 +197,6 @@ export function PhotoTile({
             ) : item.has_motion ? (
               <span
                 className="pointer-events-none inline-flex items-center justify-center w-6 h-6 rounded-full bg-black/55 text-white backdrop-blur-sm"
-                title="Motion Photo"
               >
                 <Icon name="motion_photos_on" size={15} />
               </span>

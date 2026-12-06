@@ -384,7 +384,7 @@ export function Lightbox({
             type="button"
             onClick={onClose}
             className="w-9 h-9 sm:w-10 sm:h-10 rounded-full shrink-0 flex items-center justify-center bg-white/10 hover:bg-white/20 cursor-pointer transition-transform active:scale-90"
-            title="Back (Esc)"
+            data-tooltip="Back (Esc)"
           >
             <Icon name="arrow_back" size={20} />
           </button>
@@ -410,7 +410,7 @@ export function Lightbox({
                     : "rgba(255,255,255,0.14)",
                   color: playingMotion ? "var(--md-on-primary-container)" : "#fff",
                 }}
-                title="Play / Stop Motion Photo (M)"
+                data-tooltip="Play / Stop Motion Photo (M)"
               >
                 <Icon
                   name={playingMotion ? "pause_circle" : "motion_photos_on"}
@@ -427,7 +427,7 @@ export function Lightbox({
                   type="button"
                   onClick={() => setMotionMuted((v) => !v)}
                   className="w-9 h-9 rounded-full flex items-center justify-center bg-white/12 hover:bg-white/20 cursor-pointer"
-                  title={motionMuted ? "Unmute" : "Mute"}
+                  data-tooltip={motionMuted ? "Unmute" : "Mute"}
                 >
                   <Icon name={motionMuted ? "volume_off" : "volume_up"} size={18} />
                 </button>
@@ -445,7 +445,7 @@ export function Lightbox({
                 backgroundColor: showFaces ? "var(--md-primary-container)" : "rgba(255,255,255,0.12)",
                 color: showFaces ? "var(--md-on-primary-container)" : "#fff",
               }}
-              title="Toggle Face Boxes (F)"
+              data-tooltip="Toggle Face Boxes (F)"
             >
               <Icon name="face_retouching_natural" size={18} filled={showFaces} />
               <span className="hidden sm:inline">Faces ({meta?.faces.length ?? item.face_count})</span>
@@ -457,7 +457,7 @@ export function Lightbox({
             type="button"
             onClick={() => (zoom > 1 ? resetZoom() : setZoom(2.2))}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium bg-white/12 hover:bg-white/20 cursor-pointer"
-            title="Scroll to zoom, or click to toggle"
+            data-tooltip="Scroll to zoom, or click to toggle"
           >
             <Icon name={zoom > 1 ? "zoom_out" : "zoom_in"} size={18} />
             {zoom > 1 && <span>{zoom.toFixed(1)}x</span>}
@@ -474,7 +474,7 @@ export function Lightbox({
                   : "rgba(255,255,255,0.12)",
                 color: item.is_favorite ? "#fcd34d" : "#fff",
               }}
-              title={item.is_favorite ? "Remove from Favorites" : "Add to Favorites"}
+              data-tooltip={item.is_favorite ? "Remove from Favorites" : "Add to Favorites"}
             >
               <Icon name="star" size={20} filled={Boolean(item.is_favorite)} />
             </button>
@@ -485,7 +485,7 @@ export function Lightbox({
               type="button"
               onClick={() => onMoveToTrash(item)}
               className="w-9 h-9 rounded-full flex items-center justify-center bg-white/12 hover:bg-red-500/75 cursor-pointer transition-colors"
-              title="Move to Trash"
+              data-tooltip="Move to Trash"
             >
               <Icon name="delete" size={20} />
             </button>
@@ -499,7 +499,7 @@ export function Lightbox({
               backgroundColor: showInfo ? "var(--md-primary-container)" : "rgba(255,255,255,0.12)",
               color: showInfo ? "var(--md-on-primary-container)" : "#fff",
             }}
-            title="Photo Info (i)"
+            data-tooltip="Photo Info (i)"
           >
             <Icon name="info" size={20} filled={showInfo} />
           </button>
@@ -540,7 +540,7 @@ export function Lightbox({
                 stepPhoto(-1);
               }}
               className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-black/60 hover:bg-black/80 border border-white/15 flex items-center justify-center cursor-pointer transition-transform active:scale-90"
-              title="Previous (Left Arrow)"
+              data-tooltip="Previous (Left Arrow)"
             >
               <Icon name="chevron_left" size={24} />
             </button>
@@ -712,7 +712,7 @@ export function Lightbox({
                         }}
                         style={{ pointerEvents: playingMotion ? "auto" : "none" }}
                         className="absolute inset-0 w-full h-full object-contain rounded-lg cursor-pointer"
-                        title="Click video to return to still image"
+                        data-tooltip="Click video to return to still image"
                       />
                     )}
 
@@ -756,7 +756,7 @@ export function Lightbox({
                                   backgroundColor: hasLabel ? "var(--md-primary)" : "rgba(0,0,0,0.8)",
                                   color: hasLabel ? "var(--md-on-primary)" : "#fff",
                                 }}
-                                title={
+                                data-tooltip={
                                   f.cluster_id === -1
                                     ? "Unclustered face"
                                     : "Click to label this person"
@@ -783,7 +783,7 @@ export function Lightbox({
                 stepPhoto(1);
               }}
               className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-black/60 hover:bg-black/80 border border-white/15 flex items-center justify-center cursor-pointer transition-transform active:scale-90"
-              title="Next (Right Arrow)"
+              data-tooltip="Next (Right Arrow)"
             >
               <Icon name="chevron_right" size={24} />
             </button>

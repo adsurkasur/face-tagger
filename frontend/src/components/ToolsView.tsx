@@ -416,7 +416,7 @@ export function ToolsView({
                           )
                         }
                         className="text-red-400 hover:text-red-300 cursor-pointer shrink-0"
-                        title="Remove root"
+                        data-tooltip="Remove root"
                       >
                         <Icon name="close" size={16} />
                       </button>
@@ -502,7 +502,7 @@ export function ToolsView({
                         {(b.sample_dst || b.sample_src) && (
                           <div
                             className="mono text-[11px] truncate opacity-75"
-                            title={b.sample_dst || b.sample_src || undefined}
+                            data-tooltip={b.sample_dst || b.sample_src || undefined}
                           >
                             {b.sample_dst || b.sample_src}
                           </div>
