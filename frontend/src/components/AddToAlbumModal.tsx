@@ -184,10 +184,6 @@ export function AddToAlbumModal({
           </div>
         </div>
 
-        {busy && (
-          <div className="h-1.5 w-full rounded-full overflow-hidden ft-skeleton" />
-        )}
-
         {/* Existing Soft Albums */}
         <div className="space-y-2">
           <div className="text-xs font-semibold" style={{ color: "var(--md-on-surface-variant)" }}>

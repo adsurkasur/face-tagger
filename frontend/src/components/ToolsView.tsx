@@ -60,6 +60,7 @@ export function ToolsView({
   const [newRootInput, setNewRootInput] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
   const [undoingId, setUndoingId] = useState<string | null>(null);
+  const [openingDataDir, setOpeningDataDir] = useState(false);
 
   const refreshSafety = useCallback(async () => {
     try {
@@ -138,6 +139,37 @@ export function ToolsView({
       else onNotify("Failed to export JSON mapping", "error");
     } finally {
       setExportingJson(false);
+    }
+  }
+
+  async function handleOpenDataDir() {
+    if (openingDataDir) return;
+    setOpeningDataDir(true);
+    const tid = onNotify(
+      `Opening ${systemInfo?.file_manager_name ?? "File Manager"}...`,
+      "loading"
+    );
+    try {
+      const res = await api.openDataDir();
+      const msg = `Opened data folder in ${res.file_manager_name || "File Manager"}`;
+      if (onResolveToast) onResolveToast(tid, msg, "success", 2600);
+      else onNotify(msg, "success", 2600);
+    } catch {
+      if (onResolveToast) onResolveToast(tid, "Failed to open data folder", "error");
+      else onNotify("Failed to open data folder", "error");
+    } finally {
+      setOpeningDataDir(false);
+    }
+  }
+
+  async function handleCopyDataDir() {
+    const pathText = systemInfo?.data_dir;
+    if (!pathText) return;
+    try {
+      await navigator.clipboard.writeText(pathText);
+      onNotify("Data folder path copied", "success", 2000);
+    } catch {
+      onNotify("Could not copy path", "error");
     }
   }
 
@@ -297,7 +329,6 @@ export function ToolsView({
               />
               <span>{running ? "Clustering..." : "Run Re-Cluster"}</span>
             </button>
-            {running && <div className="h-1.5 w-full rounded-full overflow-hidden ft-skeleton" />}
           </div>
 
           <div
@@ -332,6 +363,113 @@ export function ToolsView({
             </button>
           </div>
         </div>
+
+        {systemInfo?.data_dir && (
+          <div
+            className="rounded-3xl p-5 space-y-3"
+            style={{ backgroundColor: "var(--md-surface-container)" }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Icon name="inventory_2" size={20} />
+                  <span className="font-semibold text-base">App Data Storage</span>
+                  <span
+                    className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
+                    style={{
+                      backgroundColor: systemInfo.portable_mode
+                        ? "var(--md-primary-container)"
+                        : "var(--md-secondary-container)",
+                      color: systemInfo.portable_mode
+                        ? "var(--md-on-primary-container)"
+                        : "var(--md-on-secondary-container)",
+                    }}
+                  >
+                    {systemInfo.portable_mode ? "Portable Mode" : "Custom / User Data Dir"}
+                  </span>
+                  {systemInfo.app_mode === "desktop" && (
+                    <span
+                      className="px-2.5 py-0.5 rounded-full text-[11px] font-medium"
+                      style={{
+                        backgroundColor: "var(--md-surface-high)",
+                        color: "var(--md-on-surface-variant)",
+                      }}
+                    >
+                      Desktop Window
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs leading-relaxed" style={{ color: "var(--md-on-surface-variant)" }}>
+                  All index databases, cached crops, temporary ZIP exports, AI weights, WebView state, and logs stay inside this folder while original media remains untouched.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleCopyDataDir}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer"
+                  style={{
+                    backgroundColor: "var(--md-surface-high)",
+                    color: "var(--md-on-surface)",
+                  }}
+                >
+                  <Icon name="content_copy" size={15} />
+                  <span>Copy Path</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={openingDataDir}
+                  onClick={handleOpenDataDir}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer disabled:opacity-65 disabled:cursor-wait"
+                  style={{
+                    backgroundColor: "var(--md-secondary-container)",
+                    color: "var(--md-on-secondary-container)",
+                  }}
+                >
+                  <Icon
+                    name={openingDataDir ? "progress_activity" : "folder_open"}
+                    size={16}
+                    className={openingDataDir ? "animate-spin" : ""}
+                  />
+                  <span>{openingDataDir ? "Opening..." : "Open Data Folder"}</span>
+                </button>
+              </div>
+            </div>
+
+            <div
+              className="mono text-xs px-3.5 py-2 rounded-xl break-all"
+              style={{ backgroundColor: "var(--md-surface-high)" }}
+            >
+              {systemInfo.data_dir}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {[
+                { dir: "faces.db", note: "SQLite WAL index" },
+                { dir: "thumbs/", note: "Face & video crops" },
+                { dir: "models/", note: "InsightFace buffalo_l" },
+                { dir: "exports/", note: "ZIP staging" },
+                { dir: "webview/", note: "Theme & session state" },
+                { dir: "logs/", note: "Desktop app log" },
+              ].map((entry) => (
+                <span
+                  key={entry.dir}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px]"
+                  style={{
+                    backgroundColor: "var(--md-surface-high)",
+                    color: "var(--md-on-surface-variant)",
+                  }}
+                >
+                  <code className="mono font-semibold" style={{ color: "var(--md-on-surface)" }}>
+                    {entry.dir}
+                  </code>
+                  <span>&middot; {entry.note}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Section 2.5: File Management & Safety */}

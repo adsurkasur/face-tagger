@@ -1,6 +1,6 @@
 # Face Tagger Gallery
 
-[![Version](https://img.shields.io/badge/version-1.2.0-brightgreen.svg)](VERSION)
+[![Version](https://img.shields.io/badge/version-1.3.0-brightgreen.svg)](VERSION)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%E2%80%933.12-3776AB.svg)](pyproject.toml)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#cross-platform-installation)
@@ -35,19 +35,37 @@ Source media folders stay **strictly read-only by default**: your original photo
 
 ---
 
-## Pre-Built Executables (No Python Required)
+## Portable Desktop App (No Python Required)
 
 Download the latest release directly from [GitHub Releases](https://github.com/adsurkasur/face-tagger/releases):
 
-- **Windows Installer:** `FaceTaggerGallery-vX.Y.Z-windows-x64-setup.exe` (per-user installer with Start Menu shortcut)
-- **Windows Portable:** `FaceTaggerGallery-vX.Y.Z-windows-x64-portable.zip` (extract & double-click `FaceTaggerGallery.exe`)
-- **Linux / macOS:** `FaceTaggerGallery-vX.Y.Z-linux-x64.tar.gz` / `FaceTaggerGallery-vX.Y.Z-macos-arm64.tar.gz`
+- **Windows Portable Desktop:** `FaceTaggerGallery-vX.Y.Z-windows-x64-portable.zip` (unzip & double-click `FaceTaggerGallery.exe` — launches directly in a native Edge WebView2 desktop window)
+- **Linux / macOS Portable:** `FaceTaggerGallery-vX.Y.Z-linux-x64.tar.gz` / `FaceTaggerGallery-vX.Y.Z-macos-arm64.tar.gz`
 
-You can also run CLI utilities directly from the executable:
+### Self-Contained Portable Data Layout
+All persistent application state lives inside `data/` right beside the executable (falling back to the OS user app data folder only if the executable directory is read-only), leaving your original photo/video folders untouched:
+
+```text
+FaceTaggerGallery/
+├── FaceTaggerGallery.exe
+└── data/
+    ├── faces.db       # SQLite WAL photo/video/face/album index
+    ├── thumbs/        # 128x128 face crops & video posters
+    ├── models/        # InsightFace buffalo_l weights
+    ├── exports/       # Temporary ZIP export staging
+    ├── webview/       # Theme & session persistence
+    └── logs/          # Desktop runtime log (app.log)
+```
+
+You can inspect or open this folder anytime from **Settings → App Data Storage**, or run CLI utilities directly from the executable:
 
 ```powershell
-# Launch Web UI (opens browser automatically)
+# Launch native desktop app window
 .\FaceTaggerGallery.exe
+
+# Or open in your default browser / run headless HTTP server
+.\FaceTaggerGallery.exe --browser
+.\FaceTaggerGallery.exe --headless --port 8765
 
 # Scan media directory & cluster faces
 .\FaceTaggerGallery.exe scan "C:\Path\To\Pictures"

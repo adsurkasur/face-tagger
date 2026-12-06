@@ -1,4 +1,4 @@
-name: Release Executables
+name: Release Portable Desktop Apps
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Optional version tag override (e.g. v1.2.0). Uses VERSION file if omitted."
+        description: "Optional version tag override (e.g. v1.3.0). Uses VERSION file if omitted."
         required: false
         default: ""
 
@@ -58,10 +58,10 @@ jobs:
           notes = m.group(1).strip() if m else f"Release v{ver} of Face Tagger Gallery."
           footer = (
               "\n\n---\n"
-              "### Downloads\n"
-              f"- **Windows Installer (`FaceTaggerGallery-v{ver}-windows-x64-setup.exe`)** — per-user installer with Start Menu shortcut (no Python needed).\n"
-              f"- **Windows Portable (`FaceTaggerGallery-v{ver}-windows-x64-portable.zip`)** — unzip and double-click `FaceTaggerGallery.exe`.\n"
-              f"- **Linux (`FaceTaggerGallery-v{ver}-linux-x64.tar.gz`)** & **macOS Apple Silicon (`FaceTaggerGallery-v{ver}-macos-arm64.tar.gz`)**.\n"
+              "### Portable Desktop App Downloads (No Installer Needed)\n"
+              f"- **Windows Portable Desktop (`FaceTaggerGallery-v{ver}-windows-x64-portable.zip`)** — unzip anywhere and double-click `FaceTaggerGallery.exe` (opens native Edge WebView2 window).\n"
+              f"- **Linux Portable (`FaceTaggerGallery-v{ver}-linux-x64.tar.gz`)** & **macOS Apple Silicon Portable (`FaceTaggerGallery-v{ver}-macos-arm64.tar.gz`)**.\n\n"
+              "All SQLite index data (`faces.db`), thumbnails (`thumbs/`), InsightFace models (`models/`), temporary ZIP exports (`exports/`), WebView session state (`webview/`), and logs (`logs/`) are stored self-contained inside `<app-folder>/data/`.\n"
           )
           Path("release_notes.md").write_text(notes + footer, encoding="utf-8")
           PY
@@ -128,31 +128,61 @@ jobs:
       - name: Package with PyInstaller
         run: pyinstaller packaging/face-tagger.spec --noconfirm
 
-      - name: Smoke test bundled executable (Windows)
+      - name: Smoke test & archive portable desktop app (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          .\dist\FaceTaggerGallery\FaceTaggerGallery.exe --version
+          $exe = ".\dist\FaceTaggerGallery\FaceTaggerGallery.exe"
+          $proc = Start-Process -FilePath $exe -ArgumentList "--headless", "--port", "8799" -PassThru
+          $ok = $false
+          try {
+            $deadline = (Get-Date).AddSeconds(30)
+            while ((Get-Date) -lt $deadline) {
+              try {
+                $info = Invoke-RestMethod -Uri "http://127.0.0.1:8799/api/system" -TimeoutSec 2
+                if ($info.version -eq "${{ needs.prepare.outputs.version }}" -and $info.portable_mode) {
+                  Write-Host "Windows smoke test OK: v$($info.version), portable_mode=$($info.portable_mode)"
+                  $ok = $true
+                  break
+                }
+              } catch {}
+              Start-Sleep -Milliseconds 400
+            }
+            if (-not $ok) { throw "Windows smoke test failed to reach /api/system" }
+          } finally {
+            if ($proc -and -not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+          }
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue ".\dist\FaceTaggerGallery\data"
           New-Item -ItemType Directory -Force -Path dist/release | Out-Null
           Compress-Archive -Path dist/FaceTaggerGallery/* -DestinationPath "dist/release/FaceTaggerGallery-${{ needs.prepare.outputs.tag }}-windows-x64-portable.zip"
 
-      - name: Build Windows Installer (.exe) via Inno Setup
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
-          if (-not $iscc) {
-            choco install innosetup -y --no-progress
-            $env:Path += ";C:\Program Files (x86)\Inno Setup 6"
-          }
-          iscc "/DAppVersion=${{ needs.prepare.outputs.version }}" packaging/installer.iss
-
-      - name: Smoke test & archive (Linux / macOS)
+      - name: Smoke test & archive portable app (Linux / macOS)
         if: runner.os != 'Windows'
         shell: bash
         run: |
           chmod +x ./dist/FaceTaggerGallery/FaceTaggerGallery
-          ./dist/FaceTaggerGallery/FaceTaggerGallery --version
+          ./dist/FaceTaggerGallery/FaceTaggerGallery --headless --port 8799 &
+          APP_PID=$!
+          cleanup() { kill "$APP_PID" 2>/dev/null || true; }
+          trap cleanup EXIT
+          python3 - "${{ needs.prepare.outputs.version }}" <<'PY'
+          import json, sys, time, urllib.request
+          expected = sys.argv[1]
+          deadline = time.monotonic() + 30.0
+          while time.monotonic() < deadline:
+              try:
+                  with urllib.request.urlopen("http://127.0.0.1:8799/api/system", timeout=2.0) as resp:
+                      data = json.loads(resp.read().decode("utf-8"))
+                      if data.get("version") == expected:
+                          print("Smoke test OK:", data.get("version"), "portable:", data.get("portable_mode"))
+                          sys.exit(0)
+              except Exception:
+                  time.sleep(0.4)
+          raise SystemExit("Timed out waiting for headless HTTP healthcheck")
+          PY
+          cleanup
+          wait "$APP_PID" 2>/dev/null || true
+          rm -rf ./dist/FaceTaggerGallery/data
           mkdir -p dist/release
           tar -C dist -czf "dist/release/FaceTaggerGallery-${{ needs.prepare.outputs.tag }}-${{ matrix.platform }}.tar.gz" FaceTaggerGallery
 
@@ -161,7 +191,6 @@ jobs:
           name: release-assets-${{ matrix.platform }}
           path: |
             dist/release/*.zip
-            dist/release/*.exe
             dist/release/*.tar.gz
 
   publish-release:
@@ -196,7 +225,6 @@ jobs:
           draft: false
           prerelease: false
           files: |
-            artifacts/*.exe
             artifacts/*.zip
             artifacts/*.tar.gz
             artifacts/SHA256SUMS.txt

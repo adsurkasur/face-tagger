@@ -138,23 +138,24 @@ This checks container rotation metadata (`90°`, `180°`, `270°`), regenerates 
 
 ---
 
-## 7. Building Standalone Executables & Releasing via GitHub Actions
+## 7. Building Portable Desktop App & Releasing via GitHub Actions
 
-### Build `.exe` Locally (Windows)
+### Build Portable Desktop App Locally (Windows)
 
 ```powershell
 .\.venv\Scripts\pip.exe install pyinstaller
 .\scripts\build_exe.ps1
 ```
 
-Outputs `dist/FaceTaggerGallery/FaceTaggerGallery.exe` (and `dist/release/FaceTaggerGallery-v<version>-windows-x64-setup.exe` when [Inno Setup 6](https://jrsoftware.org/isinfo.php) `iscc` is installed).
+Outputs `dist/FaceTaggerGallery/FaceTaggerGallery.exe` (windowed native desktop app backed by Edge WebView2) and `dist/release/FaceTaggerGallery-v<version>-windows-x64-portable.zip`.
 
-Executable subcommands:
-- `FaceTaggerGallery.exe` — Starts local server on `127.0.0.1:8765` (auto-picks next free port if occupied) and opens browser.
-- `FaceTaggerGallery.exe --port 8799 --no-browser --data-dir "C:\Path\Data"`
+Executable modes & subcommands:
+- `FaceTaggerGallery.exe` — Starts embedded local FastAPI server on `127.0.0.1:8765` (auto-picks next free port) and opens a native desktop window (with self-contained storage in `<exe_dir>/data/`).
+- `FaceTaggerGallery.exe --browser` — Launches in your default web browser instead of the desktop window.
+- `FaceTaggerGallery.exe --headless --port 8799 --data-dir "C:\Path\Data"` — Runs the HTTP server headlessly without opening a window.
 - `FaceTaggerGallery.exe scan "C:\Path\To\Pictures"`
 - `FaceTaggerGallery.exe scan-videos` / `cluster` / `fix-videos`
 
 ### Automated GitHub Actions Release Pipeline
 
-Pushing any SemVer tag matching `VERSION` (for example `v1.2.0`) triggers [`.github/workflows/release.yml`](../.github/workflows/release.yml), which builds the frontend, packages binaries on `windows-latest` (`.exe` portable ZIP + Inno Setup `.exe` installer), `ubuntu-latest`, and `macos-latest`, generates `SHA256SUMS.txt`, extracts release notes from `CHANGELOG.md`, and publishes the GitHub Release automatically.
+Pushing any SemVer tag matching `VERSION` (for example `v1.3.0`) triggers [`.github/workflows/release.yml`](../.github/workflows/release.yml), which builds the frontend, packages portable desktop archives on `windows-latest` (`FaceTaggerGallery-v<ver>-windows-x64-portable.zip`), `ubuntu-latest`, and `macos-latest`, generates `SHA256SUMS.txt`, extracts release notes from `CHANGELOG.md`, and publishes the GitHub Release automatically.

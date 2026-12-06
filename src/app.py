@@ -26,8 +26,12 @@ from src.media import (
     make_video_poster,
     stream_byte_range,
 )
-from src.paths import get_resource_root
-from src.platform_utils import get_platform_info, reveal_in_file_manager
+from src.paths import get_data_dir, get_resource_root
+from src.platform_utils import (
+    get_platform_info,
+    open_directory_in_file_manager,
+    reveal_in_file_manager,
+)
 
 register_heif_opener()
 
@@ -87,8 +91,23 @@ def _sync_cluster_anchors(conn, cluster_id: int, label: str | None) -> None:
 
 
 @app.get("/api/system")
-def system_info() -> dict[str, str]:
+def system_info() -> dict[str, object]:
     return get_platform_info()
+
+
+@app.post("/api/system/open-data-dir")
+def open_data_dir() -> dict[str, str]:
+    target = get_data_dir().resolve()
+    try:
+        open_directory_in_file_manager(target)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    info = get_platform_info()
+    return {
+        "status": "ok",
+        "path": str(target),
+        "file_manager_name": str(info.get("file_manager_name", "File Manager")),
+    }
 
 
 def _photo_labels(conn, photo_id: int) -> list[str]:

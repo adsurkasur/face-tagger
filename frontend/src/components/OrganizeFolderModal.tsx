@@ -450,25 +450,6 @@ export function OrganizeFolderModal({
           </div>
         )}
 
-        {executing && (
-          <div
-            className="p-3 rounded-2xl space-y-2"
-            style={{ backgroundColor: "var(--md-surface-container)" }}
-          >
-            <div className="flex items-center gap-2 text-xs font-medium">
-              <Icon name="progress_activity" size={15} className="animate-spin shrink-0" />
-              <span>
-                {mode === "move"
-                  ? "Moving files & updating gallery paths..."
-                  : mode === "copy"
-                  ? "Copying files to destination folder..."
-                  : "Creating hardlinks in destination folder..."}
-              </span>
-            </div>
-            <div className="h-1.5 w-full rounded-full overflow-hidden ft-skeleton" />
-          </div>
-        )}
-
         {/* Footer Actions */}
         <div className="flex items-center justify-end gap-2 pt-1">
           <button

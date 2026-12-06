@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 from src.db import DEFAULT_DB_PATH, get_conn, init_db
+from src.paths import get_exports_dir
 from src.file_ops import (
     _allowed_root_paths,
     browse_directories,
@@ -33,7 +34,7 @@ from src.file_ops import (
 
 router = APIRouter(prefix="/api", tags=["gallery-management"])
 
-EXPORTS_DIR = DEFAULT_DB_PATH.parent / "exports"
+EXPORTS_DIR = get_exports_dir()
 _EXPORT_JOBS: dict[str, dict] = {}
 _EXPORT_LOCK = threading.Lock()
 

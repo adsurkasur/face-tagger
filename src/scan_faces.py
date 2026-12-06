@@ -19,6 +19,7 @@ from src.media import (
     extract_video_frames,
     make_video_poster,
 )
+from src.paths import get_insightface_root
 
 
 def iter_media(root_dir: Path, include_videos: bool = True):
@@ -92,10 +93,13 @@ def init_face_analyzer():
     if not providers:
         providers = available
 
+    models_root = get_insightface_root()
+    models_root.mkdir(parents=True, exist_ok=True)
     print(f"[scan_faces] ONNXRuntime available providers: {available}")
     print(f"[scan_faces] Using providers: {providers}")
+    print(f"[scan_faces] InsightFace models dir: {models_root / 'models'}")
 
-    app = FaceAnalysis(name="buffalo_l", providers=providers)
+    app = FaceAnalysis(name="buffalo_l", root=str(models_root), providers=providers)
     use_gpu = any(p in providers for p in ("CUDAExecutionProvider", "ROCmExecutionProvider"))
     app.prepare(ctx_id=0 if use_gpu else -1, det_size=(640, 640))
     return app

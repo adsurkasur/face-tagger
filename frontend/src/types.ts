@@ -134,6 +134,15 @@ export interface SystemInfo {
   os_name: string;
   file_manager_label: string;
   file_manager_name: string;
+  data_dir?: string;
+  db_path?: string;
+  thumbs_dir?: string;
+  exports_dir?: string;
+  models_dir?: string;
+  webview_dir?: string;
+  logs_dir?: string;
+  portable_mode?: boolean;
+  app_mode?: "desktop" | "browser" | "server";
 }
 
 export interface AppSettings {
@@ -245,6 +254,8 @@ export type ToastTone = "success" | "info" | "loading" | "error";
 export interface ToastItem {
   id: number;
   message: string;
+  detail?: string;
+  progress?: number | null;
   tone: ToastTone;
   durationMs?: number;
 }

@@ -34,18 +34,3 @@ export const MODAL_PANEL_TRANSITION = {
   duration: 0.2,
   ease: M3_EASE,
 };
-
-export const BANNER_INITIAL = {
-  opacity: 0,
-  y: -8,
-};
-
-export const BANNER_ANIMATE = {
-  opacity: 1,
-  y: 0,
-};
-
-export const BANNER_EXIT = {
-  opacity: 0,
-  y: -8,
-};

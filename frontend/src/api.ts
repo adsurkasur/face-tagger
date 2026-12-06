@@ -30,6 +30,11 @@ async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   system: () => jsonFetch<SystemInfo>("/api/system"),
+  openDataDir: () =>
+    jsonFetch<{ status: string; path: string; file_manager_name?: string }>(
+      "/api/system/open-data-dir",
+      { method: "POST" }
+    ),
   stats: () => jsonFetch<Stats>("/api/stats"),
   clusters: (includeIgnored = false) =>
     jsonFetch<ClusterItem[]>(`/api/clusters?include_ignored=${includeIgnored}`),

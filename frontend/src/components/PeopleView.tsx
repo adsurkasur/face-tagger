@@ -12,15 +12,9 @@ interface PeopleViewProps {
   onOpenPerson: (clusterId: number) => void;
   onQuickLabel: (clusterId: number, label: string) => Promise<void>;
   onMerge: (sourceIds: number[], targetId: number, label?: string) => Promise<void>;
-  onToggleIgnore: (clusterId: number) => Promise<void>;
+  onToggleIgnoreMany: (clusterIds: number[]) => Promise<void>;
   onMergeByName: () => Promise<void>;
   onNotify: (msg: string, tone?: ToastTone, durationMs?: number) => number;
-  onResolveToast?: (
-    id: number,
-    msg: string,
-    tone: Exclude<ToastTone, "loading">,
-    durationMs?: number
-  ) => void;
   onSelectionCountChange?: (count: number) => void;
 }
 
@@ -32,10 +26,9 @@ export function PeopleView({
   onOpenPerson,
   onQuickLabel,
   onMerge,
-  onToggleIgnore,
+  onToggleIgnoreMany,
   onMergeByName,
-  onNotify,
-  onResolveToast,
+  onNotify: _onNotify,
   onSelectionCountChange,
 }: PeopleViewProps) {
   const [selectMode, setSelectMode] = useState(false);
@@ -123,7 +116,7 @@ export function PeopleView({
       setSelectedIds([]);
       setSelectMode(false);
     } catch {
-      onNotify("Could not merge selected clusters", "error");
+      // Error toast is already resolved inside onMerge
     } finally {
       setMerging(false);
     }
@@ -132,17 +125,12 @@ export function PeopleView({
   async function handleHideSelected() {
     if (selectedIds.length === 0 || merging || hidingSelected) return;
     setHidingSelected(true);
-    const tid = onNotify(`Updating visibility for ${selectedIds.length} cluster(s)...`, "loading");
     try {
-      for (const cid of selectedIds) {
-        await onToggleIgnore(cid);
-      }
+      await onToggleIgnoreMany(selectedIds);
       setSelectedIds([]);
       setSelectMode(false);
-      onResolveToast?.(tid, "Updated cluster visibility", "success");
     } catch {
-      onResolveToast?.(tid, "Failed to update cluster visibility", "error");
-      if (!onResolveToast) onNotify("Failed to update cluster visibility", "error");
+      // Error toast is already resolved inside onToggleIgnoreMany
     } finally {
       setHidingSelected(false);
     }

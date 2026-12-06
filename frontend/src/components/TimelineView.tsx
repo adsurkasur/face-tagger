@@ -293,18 +293,6 @@ export function TimelineView({
         </div>
       </div>
 
-      {/* Sleek progress strip whenever filters/search reload */}
-      <AnimatePresence>
-        {isFilterPending && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="h-1 w-full rounded-full overflow-hidden mb-3 ft-skeleton"
-          />
-        )}
-      </AnimatePresence>
-
       {/* Smooth Cross-Fading Gallery Container (zoom stays mounted so tiles smoothly animate width) */}
       <AnimatePresence mode="wait">
         <motion.div

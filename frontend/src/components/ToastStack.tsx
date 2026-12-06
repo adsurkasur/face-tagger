@@ -89,7 +89,22 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
                 </motion.span>
               </AnimatePresence>
 
-              <span className="text-xs font-semibold leading-snug flex-1">{t.message}</span>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold leading-snug break-words">{t.message}</span>
+                  {t.tone === "loading" && typeof t.progress === "number" && (
+                    <span
+                      className="mono text-[11px] font-semibold shrink-0"
+                      style={{ color: style.accent }}
+                    >
+                      {Math.max(0, Math.min(100, Math.round(t.progress)))}%
+                    </span>
+                  )}
+                </div>
+                {t.detail && (
+                  <div className="text-[11px] opacity-80 truncate">{t.detail}</div>
+                )}
+              </div>
 
               {t.tone !== "loading" && (
                 <button
@@ -100,6 +115,23 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
                 >
                   <Icon name="close" size={14} />
                 </button>
+              )}
+
+              {/* Live progress bar for loading toasts */}
+              {t.tone === "loading" && (
+                typeof t.progress === "number" ? (
+                  <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-black/15">
+                    <div
+                      className="h-full transition-[width] duration-200 ease-out"
+                      style={{
+                        width: `${Math.max(0, Math.min(100, t.progress))}%`,
+                        backgroundColor: style.accent,
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <div className="absolute bottom-0 left-0 right-0 h-[2.5px] opacity-75 ft-skeleton" />
+                )
               )}
 
               {/* Animated progress timer bar for auto-dismissing notifications */}

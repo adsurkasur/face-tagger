@@ -1,6 +1,7 @@
 """Cross-platform OS detection and native file manager reveal utilities."""
 
 import ctypes
+import os
 from pathlib import Path
 import platform
 import shutil
@@ -9,10 +10,11 @@ import sys
 import threading
 
 from src import __version__
+from src.paths import get_storage_info
 
 
-def get_platform_info() -> dict[str, str]:
-    """Return runtime version, OS metadata, and native file manager labels."""
+def get_platform_info() -> dict[str, object]:
+    """Return runtime version, OS metadata, file manager labels, and portable storage paths."""
     if sys.platform == "win32":
         label = "Show in Explorer"
         name = "File Explorer"
@@ -23,13 +25,15 @@ def get_platform_info() -> dict[str, str]:
         label = "Show in File Manager"
         name = "File Manager"
 
-    return {
+    info: dict[str, object] = {
         "version": __version__,
         "platform": sys.platform,
         "os_name": platform.system() or sys.platform,
         "file_manager_label": label,
         "file_manager_name": name,
     }
+    info.update(get_storage_info())
+    return info
 
 
 def _reveal_windows_worker(target: str) -> None:
@@ -134,6 +138,30 @@ def reveal_in_file_manager(path: Path) -> None:
     if shutil.which("xdg-open"):
         subprocess.Popen(
             ["xdg-open", str(resolved.parent)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return
+
+    raise RuntimeError("No supported file manager opener found on this system.")
+
+
+def open_directory_in_file_manager(path: Path) -> None:
+    """Open a directory window directly in the OS file manager."""
+    resolved = path.resolve()
+    resolved.mkdir(parents=True, exist_ok=True)
+
+    if sys.platform == "win32":
+        os.startfile(str(resolved))
+        return
+
+    if sys.platform == "darwin":
+        subprocess.Popen(["open", str(resolved)])
+        return
+
+    if shutil.which("xdg-open"):
+        subprocess.Popen(
+            ["xdg-open", str(resolved)],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )

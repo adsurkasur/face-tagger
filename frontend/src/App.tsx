@@ -144,6 +144,18 @@ export function App() {
     [scheduleToastDismiss]
   );
 
+  const updateToast = useCallback(
+    (
+      id: number,
+      patch: { message?: string; detail?: string; progress?: number | null }
+    ) => {
+      setToasts((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, ...patch } : t))
+      );
+    },
+    []
+  );
+
   const resolveToast = useCallback(
     (
       id: number,
@@ -154,10 +166,15 @@ export function App() {
       setToasts((prev) => {
         const exists = prev.some((t) => t.id === id);
         if (!exists) {
-          return [...prev.slice(-3), { id, message, tone, durationMs }];
+          return [
+            ...prev.slice(-3),
+            { id, message, detail: undefined, progress: undefined, tone, durationMs },
+          ];
         }
         return prev.map((t) =>
-          t.id === id ? { ...t, message, tone, durationMs } : t
+          t.id === id
+            ? { ...t, message, detail: undefined, progress: undefined, tone, durationMs }
+            : t
         );
       });
       scheduleToastDismiss(id, durationMs);
@@ -501,13 +518,30 @@ export function App() {
     }
   }
 
-  async function handleToggleIgnore(clusterId: number) {
+  async function handleToggleIgnoreMany(clusterIds: number[]) {
+    if (clusterIds.length === 0) return;
+    const tid = notify(
+      `Updating visibility for ${clusterIds.length} cluster(s)...`,
+      "loading"
+    );
     try {
-      const res = await api.toggleClusterIgnore(clusterId);
-      notify(res.ignored ? "Cluster hidden" : "Cluster restored", "info");
+      let hiddenCount = 0;
+      let restoredCount = 0;
+      for (const cid of clusterIds) {
+        const res = await api.toggleClusterIgnore(cid);
+        if (res.ignored) hiddenCount += 1;
+        else restoredCount += 1;
+      }
       await refreshMetadata();
+      const summary =
+        hiddenCount > 0 && restoredCount === 0
+          ? `Hidden ${hiddenCount} cluster(s)`
+          : restoredCount > 0 && hiddenCount === 0
+          ? `Restored ${restoredCount} cluster(s)`
+          : `Updated visibility for ${clusterIds.length} cluster(s)`;
+      resolveToast(tid, summary, "success");
     } catch (err) {
-      notify("Failed to update cluster visibility", "error");
+      resolveToast(tid, "Failed to update cluster visibility", "error");
       throw err;
     }
   }
@@ -732,10 +766,9 @@ export function App() {
                 }}
                 onQuickLabel={handleQuickLabel}
                 onMerge={handleMerge}
-                onToggleIgnore={handleToggleIgnore}
+                onToggleIgnoreMany={handleToggleIgnoreMany}
                 onMergeByName={handleMergeByName}
                 onNotify={notify}
-                onResolveToast={resolveToast}
                 onSelectionCountChange={setFloatingBarCount}
               />
             )}
@@ -801,6 +834,7 @@ export function App() {
                   }}
                   onRefresh={refreshMetadata}
                   onNotify={notify}
+                  onUpdateToast={updateToast}
                   onResolveToast={resolveToast}
                   onSelectionCountChange={setFloatingBarCount}
                 />
@@ -829,6 +863,7 @@ export function App() {
                   onRefreshAlbums={refreshMetadata}
                   onSelectionCountChange={setFloatingBarCount}
                   onNotify={notify}
+                  onUpdateToast={updateToast}
                   onResolveToast={resolveToast}
                 />
               </div>

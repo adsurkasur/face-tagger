@@ -4,6 +4,19 @@ All notable changes to **Face Tagger Gallery** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [1.3.0] - 2026-12-06
+
+### Added
+- **Native Portable Desktop Window (`src/launcher.py`, `packaging/face-tagger.spec`):** Launches **Face Tagger Gallery** directly inside a standalone desktop window powered by `pywebview` (Edge WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux) with `console=False`, custom app icon, enabled downloads (`ALLOW_DOWNLOADS`), external link routing, and `--browser` / `--headless` / `--debug` CLI flags.
+- **Self-Contained Portable Data Architecture (`src/paths.py`, `src/scan_faces.py`, `ToolsView.tsx`):** Consolidated all application state (`faces.db`, `thumbs/`, `models/` for InsightFace `buffalo_l`, `exports/`, `webview/` persistence, and `logs/app.log`) inside `<app-folder>/data/`, surfaced via `/api/system` and **Settings → App Data Storage** with 1-click **Open Data Folder** (`/api/system/open-data-dir`) and **Copy Path**.
+- **Unified Determinate Progress in `ToastStack` (`ToastStack.tsx`, `App.tsx`):** Upgraded bottom-right toasts to render live sub-detail text and real-time determinate percentage progress bars (used for ZIP packaging) cleanly in one place.
+
+### Changed
+- **Portable-Only Packaging & CI Release Pipeline (`scripts/build_exe.ps1`, `.github/workflows/release.yml`):** Removed the Inno Setup Windows installer to distribute clean portable archives only (`windows-x64-portable.zip`, `linux-x64.tar.gz`, `macos-arm64.tar.gz`, `SHA256SUMS.txt`).
+
+### Removed
+- **UI Redundancy Cleanup:** Eliminated duplicate inline progress banners in `AlbumsView`, `AlbumDetailView`, and `TrashView`, redundant internal progress strips across modals (`ConfirmDialog`, `EmptyTrashModal`, `CreateAlbumModal`, `AddToAlbumModal`, `OrganizeFolderModal`) and Settings Re-Cluster, Timeline filter shimmer bar, and duplicate error/ignore toasts in `PeopleView`, consolidating all live status and progress into bottom-right `ToastStack` alongside button click-guard spinners.
+
 ## [1.2.0] - 2026-12-06
 
 ### Added

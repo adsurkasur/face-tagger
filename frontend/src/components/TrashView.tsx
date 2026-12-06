@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 import { api } from "../api";
 import { useGallerySelection } from "../hooks/useGallerySelection";
-import { BANNER_ANIMATE, BANNER_EXIT, BANNER_INITIAL } from "../lib/motion";
 import type { PhotoItem, ToastTone, TrashResponse } from "../types";
 import { EmptyTrashModal } from "./EmptyTrashModal";
 import { Icon } from "./Icon";
@@ -39,7 +38,6 @@ export function TrashView({
 }: TrashViewProps) {
   const [confirmOpen, setConfirmOpen] = useState<"all" | "selected" | null>(null);
   const [busyAction, setBusyAction] = useState<"restore" | "empty" | null>(null);
-  const [busyMessage, setBusyMessage] = useState("");
   const busy = busyAction !== null;
 
   const items = trash.items;
@@ -51,10 +49,8 @@ export function TrashView({
 
   async function handleRestore(ids: number[]) {
     if (ids.length === 0 || busy) return;
-    const msg = `Restoring ${ids.length} item(s) back to library...`;
     setBusyAction("restore");
-    setBusyMessage(msg);
-    const tid = onNotify(msg, "loading");
+    const tid = onNotify(`Restoring ${ids.length} item(s) back to library...`, "loading");
     try {
       const res = await api.restoreFromTrash(ids);
       selection.clearSelection();
@@ -64,7 +60,6 @@ export function TrashView({
       onResolveToast(tid, "Failed to restore item(s)", "error");
     } finally {
       setBusyAction(null);
-      setBusyMessage("");
     }
   }
 
@@ -77,7 +72,6 @@ export function TrashView({
       : `Emptying ${targetCount} item(s) to ${trash.os_trash_name}...`;
 
     setBusyAction("empty");
-    setBusyMessage(msg);
     const tid = onNotify(msg, "loading");
     try {
       const res = await api.emptyTrash(ids, permanentBypass);
@@ -99,7 +93,6 @@ export function TrashView({
       onResolveToast(tid, "Failed to empty trash", "error");
     } finally {
       setBusyAction(null);
-      setBusyMessage("");
     }
   }
 
@@ -231,33 +224,6 @@ export function TrashView({
           )}
         </div>
       </div>
-
-      {/* Animated Progress Banner during Restore / Empty */}
-      <AnimatePresence>
-        {busyAction !== null && (
-          <motion.div
-            initial={BANNER_INITIAL}
-            animate={BANNER_ANIMATE}
-            exit={BANNER_EXIT}
-            transition={{ duration: 0.18 }}
-            className="rounded-2xl px-4 py-3 space-y-2"
-            style={{
-              backgroundColor: "var(--md-surface-high)",
-              border: "1px solid var(--md-outline-variant)",
-            }}
-          >
-            <div className="flex items-center gap-2.5 text-xs font-medium">
-              <Icon
-                name="progress_activity"
-                size={17}
-                className="animate-spin shrink-0"
-              />
-              <span>{busyMessage}</span>
-            </div>
-            <div className="h-1.5 w-full rounded-full overflow-hidden ft-skeleton" />
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {items.length === 0 ? (
         <div

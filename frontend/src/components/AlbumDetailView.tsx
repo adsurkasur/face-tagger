@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 import { api } from "../api";
 import { useGallerySelection } from "../hooks/useGallerySelection";
 import {
   exportAlbumZipWithProgress,
   formatDownloadBytes,
 } from "../lib/download";
-import { BANNER_ANIMATE, BANNER_EXIT, BANNER_INITIAL } from "../lib/motion";
-import type { AlbumDetail, PhotoItem, ToastTone, ZipExportJob } from "../types";
+import type { AlbumDetail, PhotoItem, ToastTone } from "../types";
 import { BatchActionBar } from "./BatchActionBar";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
@@ -26,6 +25,10 @@ interface AlbumDetailViewProps {
   onRefreshAlbums?: () => Promise<void>;
   onSelectionCountChange?: (count: number) => void;
   onNotify: (msg: string, tone?: ToastTone, durationMs?: number) => number;
+  onUpdateToast: (
+    id: number,
+    patch: { message?: string; detail?: string; progress?: number | null }
+  ) => void;
   onResolveToast: (
     id: number,
     msg: string,
@@ -55,13 +58,12 @@ export function AlbumDetailView({
   onRefreshAlbums,
   onSelectionCountChange,
   onNotify,
+  onUpdateToast,
   onResolveToast,
 }: AlbumDetailViewProps) {
   const [album, setAlbum] = useState<AlbumDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<"sync" | "remove" | "delete" | "zip" | null>(null);
-  const [busyMessage, setBusyMessage] = useState("");
-  const [zipJob, setZipJob] = useState<ZipExportJob | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const busy = busyAction !== null;
 
@@ -102,10 +104,8 @@ export function AlbumDetailView({
 
   async function handleSync() {
     if (!album || busy) return;
-    const msg = `Syncing Smart Album "${album.name}"...`;
     setBusyAction("sync");
-    setBusyMessage(msg);
-    const tid = onNotify(msg, "loading");
+    const tid = onNotify(`Syncing Smart Album "${album.name}"...`, "loading");
     try {
       const res = await api.syncAlbum(album.id);
       await load();
@@ -119,16 +119,13 @@ export function AlbumDetailView({
       onResolveToast(tid, "Failed to sync Smart Album", "error");
     } finally {
       setBusyAction(null);
-      setBusyMessage("");
     }
   }
 
   async function handleRemoveFromAlbum(ids: number[]) {
     if (!album || ids.length === 0 || busy) return;
-    const msg = `Removing ${ids.length} item(s) from "${album.name}"...`;
     setBusyAction("remove");
-    setBusyMessage(msg);
-    const tid = onNotify(msg, "loading");
+    const tid = onNotify(`Removing ${ids.length} item(s) from "${album.name}"...`, "loading");
     try {
       await api.updateAlbumItems(album.id, ids, "remove");
       selection.clearSelection();
@@ -143,24 +140,22 @@ export function AlbumDetailView({
       onResolveToast(tid, "Failed to remove items from album", "error");
     } finally {
       setBusyAction(null);
-      setBusyMessage("");
     }
   }
 
   async function handleDownloadZip() {
     if (!album || busy) return;
     setBusyAction("zip");
-    setZipJob(null);
-    setBusyMessage(`Preparing "${album.name}.zip" (${album.item_count} item(s))...`);
     const tid = onNotify(`Packaging "${album.name}.zip"...`, "loading");
     try {
       const doneJob = await exportAlbumZipWithProgress(album.id, (job) => {
-        setZipJob(job);
-        setBusyMessage(
-          `Packaging "${job.filename}" — ${job.done_files} / ${job.total_files} files · ${formatDownloadBytes(
+        onUpdateToast(tid, {
+          message: `Packaging "${job.filename}"...`,
+          detail: `${job.done_files}/${job.total_files} files · ${formatDownloadBytes(
             job.done_bytes
-          )} / ${formatDownloadBytes(job.total_bytes)} (${job.percent}%)`
-        );
+          )} / ${formatDownloadBytes(job.total_bytes)}`,
+          progress: job.percent,
+        });
       });
       onResolveToast(
         tid,
@@ -172,17 +167,13 @@ export function AlbumDetailView({
       onResolveToast(tid, "Failed to export album ZIP", "error");
     } finally {
       setBusyAction(null);
-      setZipJob(null);
-      setBusyMessage("");
     }
   }
 
   async function handleDeleteAlbum() {
     if (!album || busy) return;
-    const msg = `Deleting album "${album.name}"...`;
     setBusyAction("delete");
-    setBusyMessage(msg);
-    const tid = onNotify(msg, "loading");
+    const tid = onNotify(`Deleting album "${album.name}"...`, "loading");
     try {
       await api.deleteAlbum(album.id);
       setConfirmDeleteOpen(false);
@@ -195,7 +186,6 @@ export function AlbumDetailView({
     } catch {
       onResolveToast(tid, "Failed to delete album", "error");
       setBusyAction(null);
-      setBusyMessage("");
     }
   }
 
@@ -318,13 +308,7 @@ export function AlbumDetailView({
                   size={16}
                   className={busyAction === "zip" ? "animate-spin" : ""}
                 />
-                <span>
-                  {busyAction === "zip"
-                    ? zipJob
-                      ? `Packaging ${zipJob.percent}%`
-                      : "Packaging ZIP..."
-                    : "Download ZIP"}
-                </span>
+                <span>{busyAction === "zip" ? "Packaging..." : "Download ZIP"}</span>
               </button>
               <button
                 type="button"
@@ -352,50 +336,6 @@ export function AlbumDetailView({
           </button>
         </div>
       </div>
-
-      <AnimatePresence>
-        {busyAction !== null && (
-          <motion.div
-            initial={BANNER_INITIAL}
-            animate={BANNER_ANIMATE}
-            exit={BANNER_EXIT}
-            transition={{ duration: 0.18 }}
-            className="rounded-2xl px-4 py-3 space-y-2"
-            style={{
-              backgroundColor: "var(--md-surface-high)",
-              border: "1px solid var(--md-outline-variant)",
-            }}
-          >
-            <div className="flex items-center justify-between gap-2.5 text-xs font-medium">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Icon name="progress_activity" size={17} className="animate-spin shrink-0" />
-                <span className="truncate">{busyMessage}</span>
-              </div>
-              {busyAction === "zip" && zipJob && (
-                <span className="mono text-[11px] shrink-0" style={{ color: "var(--md-primary)" }}>
-                  {zipJob.percent}%
-                </span>
-              )}
-            </div>
-            {busyAction === "zip" && zipJob ? (
-              <div
-                className="h-1.5 w-full rounded-full overflow-hidden"
-                style={{ backgroundColor: "var(--md-surface-container)" }}
-              >
-                <div
-                  className="h-full rounded-full transition-[width] duration-200 ease-out"
-                  style={{
-                    width: `${zipJob.percent}%`,
-                    backgroundColor: "var(--md-primary)",
-                  }}
-                />
-              </div>
-            ) : (
-              <div className="h-1.5 w-full rounded-full overflow-hidden ft-skeleton" />
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {items.length === 0 ? (
         <div

@@ -1,16 +1,23 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec for building Face Tagger Gallery standalone executable."""
+"""PyInstaller spec for building Face Tagger Gallery portable native desktop app."""
 
 import os
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
+ICON_ICO = ROOT / "packaging" / "icon.ico"
+ICON_PNG = ROOT / "packaging" / "icon.png"
 
 datas = [
     (str(ROOT / "VERSION"), "."),
     (str(ROOT / "frontend" / "dist"), "frontend/dist"),
 ]
+if ICON_ICO.exists():
+    datas.append((str(ICON_ICO), "packaging"))
+if ICON_PNG.exists():
+    datas.append((str(ICON_PNG), "packaging"))
+
 binaries = []
 hiddenimports = [
     "src.app",
@@ -38,11 +45,20 @@ hiddenimports = [
     "cv2",
 ]
 
-for pkg in ("pillow_heif", "onnxruntime", "insightface"):
+for pkg in ("pillow_heif", "onnxruntime", "insightface", "webview"):
     p_datas, p_bins, p_hidden = collect_all(pkg)
     datas += p_datas
     binaries += p_bins
     hiddenimports += p_hidden
+
+for opt_pkg in ("pythonnet", "clr_loader"):
+    try:
+        o_datas, o_bins, o_hidden = collect_all(opt_pkg)
+        datas += o_datas
+        binaries += o_bins
+        hiddenimports += o_hidden
+    except Exception:
+        pass
 
 hiddenimports += collect_submodules("sklearn")
 
@@ -83,12 +99,13 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,
-    console=True,
+    console=False,
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    icon=str(ICON_ICO) if ICON_ICO.exists() else None,
 )
 
 coll = COLLECT(
