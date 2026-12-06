@@ -4,6 +4,18 @@ All notable changes to **Face Tagger Gallery** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [1.2.0] - 2026-12-06
+
+### Added
+- **Standalone Desktop Executable & Windows Installer (`src/launcher.py`, `src/paths.py`, `packaging/`):** Package Face Tagger Gallery into standalone executables (`FaceTaggerGallery.exe` + Inno Setup per-user Windows Installer `.exe`, plus Linux/macOS builds) with zero Python/Node prerequisite required, automatic free-port detection & browser launch, and unified CLI subcommands (`scan`, `scan-videos`, `cluster`, `fix-videos`).
+- **GitHub Actions CI & Automated Tag Release Pipeline (`.github/workflows/ci.yml`, `.github/workflows/release.yml`):** Automated TypeScript/Vite build + FastAPI smoke tests on every push/PR, and cross-platform executable + Windows Installer + `SHA256SUMS.txt` GitHub Releases published automatically when pushing `v*.*.*` tags.
+- **Two-Step Background ZIP Export with Resumable `FileResponse` (`src/gallery_routes.py`, `frontend/src/lib/download.ts`):** Large multi-GB album exports (`ZIP_STORED` + `Zip64`) package asynchronously with real-time file/byte progress polling (`POST /api/albums/{id}/export-zip/start`, `GET /api/exports/{job_id}/status`) and download via HTTP `206` range-capable `FileResponse`.
+- **100% Rendered Material You Tooltips, Confirm Dialogs & Portal Name Autocomplete (`TooltipLayer.tsx`, `ConfirmDialog.tsx`, `CreateAlbumModal.tsx`, `NameInput.tsx`):** Eliminated all native HTML `title=` hover tooltips and `window.confirm` browser dialogs in favor of rendered Material You portals, wide readable person autocomplete, and full multi-select on the **Albums** tab.
+- **Exclusive Smart Person Albums (`match: "only"`), Renamed `"Gallery"` Tab & Smooth Zoom:** Added solo/exclusive person matching alongside Inclusive & Together modes, smooth non-remounting Day/Month/Year zoom transitions, and consistent skeleton loaders across every view.
+
+### Performance
+- **Lazy Clustering Imports (`src/app.py`):** Moved `cluster_faces` (`scikit-learn` / `scipy`) to on-demand import inside `/api/recluster` for significantly faster server & `.exe` startup.
+
 ## [1.1.0] - 2026-12-06
 
 ### Added

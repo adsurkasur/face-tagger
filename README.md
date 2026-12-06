@@ -1,6 +1,6 @@
 # Face Tagger Gallery
 
-[![Version](https://img.shields.io/badge/version-1.1.0-brightgreen.svg)](VERSION)
+[![Version](https://img.shields.io/badge/version-1.2.0-brightgreen.svg)](VERSION)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%E2%80%933.12-3776AB.svg)](pyproject.toml)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#cross-platform-installation)
@@ -35,9 +35,31 @@ Source media folders stay **strictly read-only by default**: your original photo
 
 ---
 
-## Cross-Platform Installation
+## Pre-Built Executables (No Python Required)
 
-Face Tagger Gallery runs on **Windows**, **macOS**, and **Linux** (Python 3.10–3.12 + Node.js 18+ for building the frontend bundle).
+Download the latest release directly from [GitHub Releases](https://github.com/adsurkasur/face-tagger/releases):
+
+- **Windows Installer:** `FaceTaggerGallery-vX.Y.Z-windows-x64-setup.exe` (per-user installer with Start Menu shortcut)
+- **Windows Portable:** `FaceTaggerGallery-vX.Y.Z-windows-x64-portable.zip` (extract & double-click `FaceTaggerGallery.exe`)
+- **Linux / macOS:** `FaceTaggerGallery-vX.Y.Z-linux-x64.tar.gz` / `FaceTaggerGallery-vX.Y.Z-macos-arm64.tar.gz`
+
+You can also run CLI utilities directly from the executable:
+
+```powershell
+# Launch Web UI (opens browser automatically)
+.\FaceTaggerGallery.exe
+
+# Scan media directory & cluster faces
+.\FaceTaggerGallery.exe scan "C:\Path\To\Pictures"
+.\FaceTaggerGallery.exe scan-videos
+.\FaceTaggerGallery.exe cluster
+```
+
+---
+
+## Cross-Platform Installation (From Source)
+
+Face Tagger Gallery also runs from source on **Windows**, **macOS**, and **Linux** (Python 3.10–3.12 + Node.js 18+ for building the frontend bundle).
 
 ### Windows (PowerShell)
 

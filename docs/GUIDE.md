@@ -135,3 +135,26 @@ python -m src.fix_video_orientations
 ```
 
 This checks container rotation metadata (`90°`, `180°`, `270°`), regenerates upright JPEG posters, and updates visual dimensions in SQLite.
+
+---
+
+## 7. Building Standalone Executables & Releasing via GitHub Actions
+
+### Build `.exe` Locally (Windows)
+
+```powershell
+.\.venv\Scripts\pip.exe install pyinstaller
+.\scripts\build_exe.ps1
+```
+
+Outputs `dist/FaceTaggerGallery/FaceTaggerGallery.exe` (and `dist/release/FaceTaggerGallery-v<version>-windows-x64-setup.exe` when [Inno Setup 6](https://jrsoftware.org/isinfo.php) `iscc` is installed).
+
+Executable subcommands:
+- `FaceTaggerGallery.exe` — Starts local server on `127.0.0.1:8765` (auto-picks next free port if occupied) and opens browser.
+- `FaceTaggerGallery.exe --port 8799 --no-browser --data-dir "C:\Path\Data"`
+- `FaceTaggerGallery.exe scan "C:\Path\To\Pictures"`
+- `FaceTaggerGallery.exe scan-videos` / `cluster` / `fix-videos`
+
+### Automated GitHub Actions Release Pipeline
+
+Pushing any SemVer tag matching `VERSION` (for example `v1.2.0`) triggers [`.github/workflows/release.yml`](../.github/workflows/release.yml), which builds the frontend, packages binaries on `windows-latest` (`.exe` portable ZIP + Inno Setup `.exe` installer), `ubuntu-latest`, and `macos-latest`, generates `SHA256SUMS.txt`, extracts release notes from `CHANGELOG.md`, and publishes the GitHub Release automatically.

@@ -4,8 +4,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 import sqlite3
 
-DEFAULT_DB_PATH = Path("data/faces.db")
-DEFAULT_THUMBS_DIR = Path("data/thumbs")
+from src.paths import get_data_dir
+
+DATA_DIR = get_data_dir()
+DEFAULT_DB_PATH = DATA_DIR / "faces.db"
+DEFAULT_THUMBS_DIR = DATA_DIR / "thumbs"
 
 
 def get_conn(db_path: Path | str = DEFAULT_DB_PATH) -> sqlite3.Connection:

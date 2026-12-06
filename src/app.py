@@ -16,7 +16,6 @@ from pydantic import BaseModel
 import uvicorn
 
 from src import __version__
-from src.cluster_faces import cluster_faces
 from src.db import DEFAULT_DB_PATH, DEFAULT_THUMBS_DIR, get_conn, init_db
 from src.file_ops import sync_smart_albums
 from src.gallery_routes import router as gallery_router
@@ -27,11 +26,12 @@ from src.media import (
     make_video_poster,
     stream_byte_range,
 )
+from src.paths import get_resource_root
 from src.platform_utils import get_platform_info, reveal_in_file_manager
 
 register_heif_opener()
 
-APP_ROOT = Path(__file__).resolve().parent.parent
+APP_ROOT = get_resource_root()
 FRONTEND_DIST = APP_ROOT / "frontend" / "dist"
 FRONTEND_ASSETS = FRONTEND_DIST / "assets"
 
@@ -1075,6 +1075,8 @@ def list_labels() -> list[dict]:
 
 @app.post("/api/recluster")
 def api_recluster(eps: float = 0.92, min_samples: int = 3, min_score: float = 0.70) -> dict:
+    from src.cluster_faces import cluster_faces
+
     cluster_faces(
         db_path=DEFAULT_DB_PATH,
         method="dbscan",
@@ -1127,8 +1129,8 @@ def serve_spa(full_path: str):
     )
 
 
-def main() -> None:
-    uvicorn.run("src.app:app", host="127.0.0.1", port=8765, reload=False)
+def main(host: str = "127.0.0.1", port: int = 8765) -> None:
+    uvicorn.run(app, host=host, port=port, reload=False, log_level="info")
 
 
 if __name__ == "__main__":
