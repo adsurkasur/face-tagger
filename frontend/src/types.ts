@@ -248,3 +248,18 @@ export interface ToastItem {
   tone: ToastTone;
   durationMs?: number;
 }
+
+export interface ZipExportJob {
+  job_id: string;
+  album_id: number;
+  status: "building" | "ready" | "error";
+  filename: string;
+  total_files: number;
+  done_files: number;
+  total_bytes: number;
+  done_bytes: number;
+  percent: number;
+  current_file: string;
+  zip_size_bytes: number;
+  error: string | null;
+}

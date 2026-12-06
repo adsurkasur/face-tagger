@@ -4,11 +4,15 @@ from datetime import datetime, timezone
 import io
 import json
 from pathlib import Path
+import shutil
 import tempfile
+import threading
+import time
+import uuid
 import zipfile
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 from src.db import DEFAULT_DB_PATH, get_conn, init_db
@@ -28,6 +32,22 @@ from src.file_ops import (
 )
 
 router = APIRouter(prefix="/api", tags=["gallery-management"])
+
+EXPORTS_DIR = DEFAULT_DB_PATH.parent / "exports"
+_EXPORT_JOBS: dict[str, dict] = {}
+_EXPORT_LOCK = threading.Lock()
+
+
+def _cleanup_old_exports(max_age_sec: float = 7200.0) -> None:
+    if not EXPORTS_DIR.exists():
+        return
+    cutoff = time.time() - max_age_sec
+    for child in EXPORTS_DIR.iterdir():
+        try:
+            if child.is_dir() and child.stat().st_mtime < cutoff:
+                shutil.rmtree(child, ignore_errors=True)
+        except OSError:
+            pass
 
 
 class SettingsUpdate(BaseModel):
@@ -462,6 +482,145 @@ def api_sync_album(album_id: int) -> dict:
     )
     conn.close()
     return {"album_id": album_id, "added": added, "item_count": cnt}
+
+
+@router.post("/albums/{album_id}/export-zip/start")
+def api_start_album_zip(album_id: int) -> dict:
+    conn = get_conn(DEFAULT_DB_PATH)
+    init_db(conn)
+    alb = conn.execute("SELECT name FROM albums WHERE id = ?", (album_id,)).fetchone()
+    if not alb:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Album not found")
+
+    rows = conn.execute(
+        """
+        SELECT p.path, p.size_bytes
+        FROM album_items ai
+        JOIN photos p ON p.id = ai.photo_id
+        WHERE ai.album_id = ? AND p.status = 'ok' AND p.deleted_at IS NULL
+        """,
+        (album_id,),
+    ).fetchall()
+    conn.close()
+
+    files: list[tuple[Path, int]] = []
+    total_bytes = 0
+    for r in rows:
+        p = Path(r["path"])
+        if not p.exists():
+            continue
+        try:
+            sz = int(r["size_bytes"] or p.stat().st_size)
+        except OSError:
+            sz = 0
+        files.append((p, sz))
+        total_bytes += sz
+
+    safe_name = "".join(c if c.isalnum() or c in ("-", "_", " ") else "_" for c in alb["name"]).strip() or f"album_{album_id}"
+    job_id = uuid.uuid4().hex[:12]
+    job_dir = EXPORTS_DIR / job_id
+    job_dir.mkdir(parents=True, exist_ok=True)
+    zip_filename = f"{safe_name}.zip"
+    zip_path = job_dir / zip_filename
+
+    _cleanup_old_exports()
+
+    job_state = {
+        "job_id": job_id,
+        "album_id": album_id,
+        "status": "building",
+        "filename": zip_filename,
+        "total_files": len(files),
+        "done_files": 0,
+        "total_bytes": total_bytes,
+        "done_bytes": 0,
+        "percent": 0 if files else 100,
+        "current_file": "",
+        "zip_size_bytes": 0,
+        "error": None,
+        "_zip_path": str(zip_path),
+    }
+
+    with _EXPORT_LOCK:
+        _EXPORT_JOBS[job_id] = job_state
+
+    def _build_zip_worker() -> None:
+        done_files = 0
+        done_bytes = 0
+        used_names: set[str] = set()
+        try:
+            with zipfile.ZipFile(
+                str(zip_path), "w", compression=zipfile.ZIP_STORED, allowZip64=True
+            ) as zf:
+                for p, sz in files:
+                    arc = p.name
+                    idx = 2
+                    while arc in used_names:
+                        arc = f"{p.stem} ({idx}){p.suffix}"
+                        idx += 1
+                    used_names.add(arc)
+                    with _EXPORT_LOCK:
+                        _EXPORT_JOBS[job_id]["current_file"] = arc
+                    zf.write(str(p), arcname=arc)
+                    done_files += 1
+                    done_bytes += sz
+                    pct = (
+                        min(99, int(round((done_bytes / total_bytes) * 100)))
+                        if total_bytes > 0
+                        else int(round((done_files / max(1, len(files))) * 100))
+                    )
+                    with _EXPORT_LOCK:
+                        _EXPORT_JOBS[job_id]["done_files"] = done_files
+                        _EXPORT_JOBS[job_id]["done_bytes"] = done_bytes
+                        _EXPORT_JOBS[job_id]["percent"] = pct
+
+            final_size = zip_path.stat().st_size if zip_path.exists() else 0
+            with _EXPORT_LOCK:
+                _EXPORT_JOBS[job_id]["status"] = "ready"
+                _EXPORT_JOBS[job_id]["percent"] = 100
+                _EXPORT_JOBS[job_id]["current_file"] = ""
+                _EXPORT_JOBS[job_id]["zip_size_bytes"] = final_size
+        except Exception as exc:
+            with _EXPORT_LOCK:
+                _EXPORT_JOBS[job_id]["status"] = "error"
+                _EXPORT_JOBS[job_id]["error"] = str(exc)
+
+    thread = threading.Thread(target=_build_zip_worker, daemon=True)
+    thread.start()
+
+    return {k: v for k, v in job_state.items() if not k.startswith("_")}
+
+
+@router.get("/exports/{job_id}/status")
+def api_export_status(job_id: str) -> dict:
+    with _EXPORT_LOCK:
+        job = _EXPORT_JOBS.get(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Export job not found")
+        return {k: v for k, v in job.items() if not k.startswith("_")}
+
+
+@router.get("/exports/{job_id}/download")
+def api_export_download(job_id: str):
+    with _EXPORT_LOCK:
+        job = _EXPORT_JOBS.get(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Export job not found")
+        status = job["status"]
+        zip_path = Path(job["_zip_path"])
+        filename = job["filename"]
+
+    if status == "error":
+        raise HTTPException(status_code=500, detail=job.get("error") or "ZIP build failed")
+    if status != "ready" or not zip_path.exists():
+        raise HTTPException(status_code=409, detail="ZIP archive is still packaging")
+
+    return FileResponse(
+        path=str(zip_path),
+        media_type="application/zip",
+        filename=filename,
+    )
 
 
 @router.get("/albums/{album_id}/export-zip")

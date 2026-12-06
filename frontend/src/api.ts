@@ -17,6 +17,7 @@ import type {
   SystemInfo,
   TimelineResponse,
   TrashResponse,
+  ZipExportJob,
 } from "./types";
 
 async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
@@ -213,6 +214,12 @@ export const api = {
       `/api/albums/${albumId}/sync`,
       { method: "POST" }
     ),
+  startAlbumZip: (albumId: number) =>
+    jsonFetch<ZipExportJob>(`/api/albums/${albumId}/export-zip/start`, {
+      method: "POST",
+    }),
+  exportStatus: (jobId: string) =>
+    jsonFetch<ZipExportJob>(`/api/exports/${jobId}/status`),
   previewOrganize: (photoIds: number[], targetFolder: string, mode: OrganizeMode) =>
     jsonFetch<OrganizePreview>("/api/ops/organize/preview", {
       method: "POST",

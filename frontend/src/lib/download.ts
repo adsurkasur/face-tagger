@@ -1,3 +1,6 @@
+import { api } from "../api";
+import type { ZipExportJob } from "../types";
+
 export interface DownloadProgress {
   phase: "packaging" | "downloading";
   loaded: number;
@@ -87,4 +90,32 @@ export async function downloadFileWithProgress(
   }
 
   return { filename, sizeBytes: loaded };
+}
+
+export async function exportAlbumZipWithProgress(
+  albumId: number,
+  onProgress?: (job: ZipExportJob) => void
+): Promise<ZipExportJob> {
+  let job = await api.startAlbumZip(albumId);
+  onProgress?.(job);
+
+  while (job.status === "building") {
+    await new Promise((r) => window.setTimeout(r, 400));
+    job = await api.exportStatus(job.job_id);
+    onProgress?.(job);
+  }
+
+  if (job.status === "error") {
+    throw new Error(job.error || "ZIP packaging failed");
+  }
+
+  // Trigger clean native download directly from the pre-built FileResponse endpoint (supports Range/IDM)
+  const a = document.createElement("a");
+  a.href = `/api/exports/${job.job_id}/download`;
+  a.download = job.filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+
+  return job;
 }

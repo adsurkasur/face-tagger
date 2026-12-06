@@ -3,12 +3,11 @@ import { AnimatePresence, motion } from "framer-motion";
 import { api } from "../api";
 import { useGallerySelection } from "../hooks/useGallerySelection";
 import {
-  downloadFileWithProgress,
+  exportAlbumZipWithProgress,
   formatDownloadBytes,
-  type DownloadProgress,
 } from "../lib/download";
 import { BANNER_ANIMATE, BANNER_EXIT, BANNER_INITIAL } from "../lib/motion";
-import type { AlbumDetail, PhotoItem, ToastTone } from "../types";
+import type { AlbumDetail, PhotoItem, ToastTone, ZipExportJob } from "../types";
 import { BatchActionBar } from "./BatchActionBar";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
@@ -62,7 +61,7 @@ export function AlbumDetailView({
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<"sync" | "remove" | "delete" | "zip" | null>(null);
   const [busyMessage, setBusyMessage] = useState("");
-  const [zipProgress, setZipProgress] = useState<DownloadProgress | null>(null);
+  const [zipJob, setZipJob] = useState<ZipExportJob | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const busy = busyAction !== null;
 
@@ -151,36 +150,29 @@ export function AlbumDetailView({
   async function handleDownloadZip() {
     if (!album || busy) return;
     setBusyAction("zip");
-    setZipProgress({ phase: "packaging", loaded: 0, total: 0, percent: null });
-    setBusyMessage(`Packaging "${album.name}.zip" (${album.item_count} item(s))...`);
+    setZipJob(null);
+    setBusyMessage(`Preparing "${album.name}.zip" (${album.item_count} item(s))...`);
     const tid = onNotify(`Packaging "${album.name}.zip"...`, "loading");
     try {
-      const result = await downloadFileWithProgress(
-        `/api/albums/${album.id}/export-zip`,
-        `${album.name}.zip`,
-        (prog) => {
-          setZipProgress(prog);
-          if (prog.phase === "downloading") {
-            const pctStr = prog.percent !== null ? `${prog.percent}%` : formatDownloadBytes(prog.loaded);
-            setBusyMessage(
-              `Downloading "${album.name}.zip" (${pctStr}${
-                prog.total > 0 ? ` · ${formatDownloadBytes(prog.loaded)} / ${formatDownloadBytes(prog.total)}` : ""
-              })...`
-            );
-          }
-        }
-      );
+      const doneJob = await exportAlbumZipWithProgress(album.id, (job) => {
+        setZipJob(job);
+        setBusyMessage(
+          `Packaging "${job.filename}" — ${job.done_files} / ${job.total_files} files · ${formatDownloadBytes(
+            job.done_bytes
+          )} / ${formatDownloadBytes(job.total_bytes)} (${job.percent}%)`
+        );
+      });
       onResolveToast(
         tid,
-        `Downloaded "${result.filename}" (${formatDownloadBytes(result.sizeBytes)})`,
+        `Ready! Downloading "${doneJob.filename}" (${formatDownloadBytes(doneJob.zip_size_bytes)})`,
         "success",
-        3800
+        4200
       );
     } catch {
       onResolveToast(tid, "Failed to export album ZIP", "error");
     } finally {
       setBusyAction(null);
-      setZipProgress(null);
+      setZipJob(null);
       setBusyMessage("");
     }
   }
@@ -328,8 +320,8 @@ export function AlbumDetailView({
                 />
                 <span>
                   {busyAction === "zip"
-                    ? zipProgress?.percent !== null && zipProgress?.percent !== undefined
-                      ? `Downloading ${zipProgress.percent}%`
+                    ? zipJob
+                      ? `Packaging ${zipJob.percent}%`
                       : "Packaging ZIP..."
                     : "Download ZIP"}
                 </span>
@@ -379,21 +371,21 @@ export function AlbumDetailView({
                 <Icon name="progress_activity" size={17} className="animate-spin shrink-0" />
                 <span className="truncate">{busyMessage}</span>
               </div>
-              {busyAction === "zip" && zipProgress?.percent !== null && zipProgress?.percent !== undefined && (
+              {busyAction === "zip" && zipJob && (
                 <span className="mono text-[11px] shrink-0" style={{ color: "var(--md-primary)" }}>
-                  {zipProgress.percent}%
+                  {zipJob.percent}%
                 </span>
               )}
             </div>
-            {busyAction === "zip" && zipProgress?.percent !== null && zipProgress?.percent !== undefined ? (
+            {busyAction === "zip" && zipJob ? (
               <div
                 className="h-1.5 w-full rounded-full overflow-hidden"
                 style={{ backgroundColor: "var(--md-surface-container)" }}
               >
                 <div
-                  className="h-full rounded-full transition-[width] duration-150 ease-out"
+                  className="h-full rounded-full transition-[width] duration-200 ease-out"
                   style={{
-                    width: `${zipProgress.percent}%`,
+                    width: `${zipJob.percent}%`,
                     backgroundColor: "var(--md-primary)",
                   }}
                 />
